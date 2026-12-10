@@ -1,12 +1,13 @@
 # ============================================================ #
-#   ____ ____             _      _                             #
-#  / ___|  _ \ _   _  ___| |___ | |                            #
-# | |   | | | | | | |/ _ \ / __|| |                            #
-# | |___| |_| | |_| |  __/ \__ \| |                            #
-#  \____|____/ \__,_|\___|_|___/|_|                            #
+#   ____ ____             _                                    #
+#  / ___|  _ \ _   _  ___| |___    _                           #
+# | |   | | | | | | |/ _ \ / __| _| |_                         #
+# | |___| |_| | |_| |  __/ \__ \|_   _|                        #
+#  \____|____/ \__,_|\___|_|___/  |_|                          #
 # ============================================================ #
-# Version  : 1.2.0-beta
-# Author   : CapyBara_Man69
+# Version        : 1.2.0-beta
+# Original Author: CapyBara_Man69
+# Forked by      : theTWIXhunter 
 # Notes    :
 # - leaderboard-command-enabled is read at startup. Restart required.
 # - Keep this file in UTF-8 and preserve spacing/indentation.
@@ -25,11 +26,16 @@ compatibility:
 duel:
   # How long a duel request stays valid.
   request-timeout-seconds: 60
-  # Countdown shown before combat becomes active.
+  # Players cannot move until this countdown finishes.
   countdown-seconds: 5
   # Title text shown during countdown. Supports legacy, hex, RGB, or MiniMessage.
   countdown-title: '&e%seconds%'
   countdown-subtitle: '&7Get ready'
+  # Prevent duel participants from leaving the arena region during combat. Requires both arena corners.
+  # Set false to disable movement blocking; walk-out-action still applies after they cross the boundary.
+  prevent-walking-out: true
+  # Action on leaving (or if prevention is bypassed): TP-to-spawn, End game, or nothing.
+  walk-out-action: TP-to-spawn
   # Random is recommended. Round-robin uses the first free arena it finds.
   arena-selection: random
   # Let challengers choose an arena after selecting a kit. Random follows arena-selection above.
@@ -97,10 +103,10 @@ protection:
     - home
     - rtp
   block-teleports: true
-  # During duels, allow edits only to non-original blocks inside the arena region.
-  # Set both arena corners with /dueladmin edit <arena> corner <1|2>.
-  # Setting this to false disables this block protection.
-  block-building: true
+  # true: block all building by duel participants (and protect active duel arenas from others).
+  # false: disable all block-building protection.
+  # protect-arena (Default): Allows players to build and break blocks they or their opponend placed but prevents them from breaking blocks from the arena itself.
+  block-building: protect-arena
   block-item-drop: true
   block-item-pickup: true
   block-external-damage: true

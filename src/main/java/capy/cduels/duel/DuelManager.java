@@ -208,7 +208,7 @@ public class DuelManager {
             this.messages.send((CommandSender)challenger, "duel-in-progress", new String[0]);
             return;
         }
-        if (!this.hasAvailableArena()) {
+        if (!this.hasAvailableArena(challenger)) {
             this.messages.send((CommandSender)challenger, "no-free-arenas", new String[0]);
             return;
         }
@@ -221,7 +221,7 @@ public class DuelManager {
             this.messages.send((CommandSender)challenger, "no-kits", new String[0]);
             return;
         }
-        if (!this.hasAvailableArena()) {
+        if (!this.hasAvailableArena(challenger)) {
             this.messages.send((CommandSender)challenger, "no-free-arenas", new String[0]);
             return;
         }
@@ -275,7 +275,8 @@ public class DuelManager {
             this.messages.send((CommandSender)challenger, "kit-not-found", new String[0]);
             return;
         }
-        if (!this.hasAvailableArena()) {
+        boolean canUseDisabledArenas = this.hasDuelAdminAccess(challenger);
+        if (!this.hasAvailableArena(canUseDisabledArenas)) {
             this.messages.send((CommandSender)challenger, "no-free-arenas", new String[0]);
             return;
         }
@@ -300,10 +301,13 @@ public class DuelManager {
             this.messages.send((CommandSender)challenger, "request-already-active", "%player%", activeRequest.getTargetName());
             return;
         }
-        List<Arena> availableArenas = this.freeArenas();
+        List<Arena> availableArenas = this.freeArenas(canUseDisabledArenas);
+        boolean disabledArenaAvailable = availableArenas.stream().anyMatch(Arena::isDisabled);
+        boolean adminNeedsDisabledSelection = canUseDisabledArenas && this.freeArenas().isEmpty() && disabledArenaAvailable;
         if (!arenaChosen
-            && this.plugin.getConfig().getBoolean("duel.arena-selection-menu-enabled", true)
-            && availableArenas.size() > 1) {
+            && ((this.plugin.getConfig().getBoolean("duel.arena-selection-menu-enabled", true)
+                    && (availableArenas.size() > 1 || disabledArenaAvailable))
+                || adminNeedsDisabledSelection)) {
             this.openArenaSelection(challenger, targetId, kitName, 0);
             return;
         }
@@ -322,8 +326,12 @@ public class DuelManager {
     }
 
     public void openArenaSelection(Player challenger, UUID targetId, String kitName, int page) {
-        List<Arena> arenas = this.freeArenas();
-        if (arenas.size() <= 1) {
+        List<Arena> arenas = this.freeArenas(this.hasDuelAdminAccess(challenger));
+        if (arenas.isEmpty()) {
+            this.messages.send((CommandSender)challenger, "no-free-arenas", new String[0]);
+            return;
+        }
+        if (arenas.size() == 1 && !arenas.get(0).isDisabled()) {
             this.createChallenge(challenger, targetId, kitName, null, true);
             return;
         }
@@ -340,7 +348,9 @@ public class DuelManager {
         int start = safePage * usableSlots;
         for (int index = 0; index < usableSlots && start + index < arenas.size(); ++index) {
             Arena arena = arenas.get(start + index);
-            ItemStack item = this.menus.item("menus.arena-selection.arena-item", Material.PAPER, "&a%arena%", "&7Select this arena.", "%arena%", arena.getName());
+            ItemStack item = arena.isDisabled()
+                ? this.menus.item("menus.arena-selection.disabled-arena-item", Material.BARRIER, "&c%arena% &8(Disabled)", "&cDisabled for maintenance. Select only if maintenance is complete.", "%arena%", arena.getName())
+                : this.menus.item("menus.arena-selection.arena-item", Material.PAPER, "&a%arena%", "&7Select this arena.", "%arena%", arena.getName());
             ItemMeta meta = item.getItemMeta();
             if (meta != null) {
                 meta.getPersistentDataContainer().set(this.arenaNameKey, PersistentDataType.STRING, arena.getName());
@@ -364,7 +374,9 @@ public class DuelManager {
             randomMeta.getPersistentDataContainer().set(this.randomArenaKey, PersistentDataType.BYTE, (byte)1);
             randomItem.setItemMeta(randomMeta);
         }
-        inventory.setItem(randomSlot, randomItem);
+        if (!this.freeArenas().isEmpty()) {
+            inventory.setItem(randomSlot, randomItem);
+        }
         inventory.setItem(cancelSlot, this.menus.item("menus.arena-selection.buttons.cancel", Material.BARRIER, "&cCancel", "&7Close without sending a request.", new String[0]));
         if (this.menus.bool("menus.arena-selection.filler.enabled", this.menus.bool("menus.filler.enabled", true))) {
             this.fillEmptyWithFiller(inventory, 0, size, "menus.arena-selection.filler", previousSlot, nextSlot, randomSlot, cancelSlot);
@@ -395,12 +407,13 @@ public class DuelManager {
             this.messages.send((CommandSender)target, "duel-in-progress", new String[0]);
             return;
         }
-        if (!this.hasAvailableArena()) {
+        boolean allowDisabledArena = request.getArenaName() != null && this.hasDuelAdminAccess(challenger);
+        if (!this.hasAvailableArena(allowDisabledArena)) {
             this.messages.send((CommandSender)target, "no-free-arenas", new String[0]);
             this.messages.send((CommandSender)challenger, "no-free-arenas", new String[0]);
             return;
         }
-        this.startMatch(challenger, target, request.getKitName(), request.getArenaName());
+        this.startMatch(challenger, target, request.getKitName(), request.getArenaName(), allowDisabledArena);
     }
 
     public void leaveDuel(Player player) {
@@ -511,9 +524,13 @@ public class DuelManager {
     }
 
     public void startMatch(final Player firstPlayer, final Player secondPlayer, final String kitName, String requestedArenaName) {
+        this.startMatch(firstPlayer, secondPlayer, kitName, requestedArenaName, false);
+    }
+
+    private void startMatch(Player firstPlayer, Player secondPlayer, String kitName, String requestedArenaName, boolean allowDisabledArena) {
         final Arena arena = requestedArenaName == null
             ? this.chooseArena()
-            : this.freeArenas().stream().filter(candidate -> candidate.getName().equalsIgnoreCase(requestedArenaName)).findFirst().orElse(null);
+            : this.freeArenas(allowDisabledArena).stream().filter(candidate -> candidate.getName().equalsIgnoreCase(requestedArenaName)).findFirst().orElse(null);
         if (arena == null) {
             if (requestedArenaName != null) {
                 this.messages.send((CommandSender)firstPlayer, "arena-unavailable", "%arena%", requestedArenaName);
@@ -571,6 +588,7 @@ public class DuelManager {
             this.runCommandList("duel.duel-start-command", firstPlayer, secondPlayer, arena, kitName, "", null, null);
             return;
         }
+        session.startCountdown();
         BukkitTask[] taskHolder = new BukkitTask[1];
         taskHolder[0] = Bukkit.getScheduler().runTaskTimer((Plugin)this.plugin, new Runnable(){
             private int remaining;
@@ -1058,13 +1076,21 @@ public class DuelManager {
     }
 
     public boolean hasAvailableArena() {
-        if (this.arenaManager.getArenas().stream().noneMatch(Arena::isReady)) {
+        return this.hasAvailableArena(false);
+    }
+
+    private boolean hasAvailableArena(Player player) {
+        return this.hasAvailableArena(this.hasDuelAdminAccess(player));
+    }
+
+    private boolean hasAvailableArena(boolean includeDisabled) {
+        if (this.arenaManager.getArenas().stream().noneMatch(arena -> arena.isReady() && (includeDisabled || !arena.isDisabled()))) {
             return false;
         }
         if (!this.plugin.getConfig().getBoolean("duel.block-duels-when-arenas-busy", true)) {
             return true;
         }
-        return !this.freeArenas().isEmpty();
+        return !this.freeArenas(includeDisabled).isEmpty();
     }
 
     public int getFreeArenaCount() {
@@ -1263,11 +1289,27 @@ public class DuelManager {
     }
 
     private List<Arena> freeArenas() {
+        return this.freeArenas(false);
+    }
+
+    private List<Arena> freeArenas(boolean includeDisabled) {
         Set occupied = this.sessionsByPlayer.values().stream().map(session -> session.getArena().getName().toLowerCase()).collect(Collectors.toSet());
-        return this.arenaManager.getArenas().stream().filter(Arena::isReady).filter(arena -> !occupied.contains(arena.getName().toLowerCase())).toList();
+        return this.arenaManager.getArenas().stream()
+            .filter(Arena::isReady)
+            .filter(arena -> includeDisabled || !arena.isDisabled())
+            .filter(arena -> !occupied.contains(arena.getName().toLowerCase()))
+            .toList();
+    }
+
+    private boolean hasDuelAdminAccess(Player player) {
+        return player.hasPermission("cduels.admin") || player.hasPermission("cduels.command.dueladmin");
     }
 
     private void finishCountdown(Player firstPlayer, Player secondPlayer, Arena arena, String kitName) {
+        DuelSession session = this.getSession(firstPlayer.getUniqueId());
+        if (session != null) {
+            session.finishCountdown();
+        }
         if (!firstPlayer.isOnline() || !secondPlayer.isOnline()) {
             firstPlayer.setInvulnerable(false);
             secondPlayer.setInvulnerable(false);
@@ -1350,6 +1392,7 @@ public class DuelManager {
             case "left" -> loserName + " left";
             case "quit" -> loserName + " quit";
             case "death" -> loserName + " died";
+            case "walked-out" -> loserName + " walked out";
             default -> Character.toUpperCase(reason.charAt(0)) + reason.substring(1).toLowerCase();
         };
     }

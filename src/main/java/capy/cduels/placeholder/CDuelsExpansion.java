@@ -21,22 +21,16 @@ import org.bukkit.entity.Player;
 public class CDuelsExpansion
 extends PlaceholderExpansion {
     private final CDuels plugin;
-    private final String identifier;
     private static final String AUTHOR = "capybara_man69";
     private static final String VERSION = "1.2.0-beta";
     private static final Pattern TOP_PLACEHOLDER = Pattern.compile("^top_(\\d+)_(name|wins|won|lost|losses|rate)$");
 
     public CDuelsExpansion(CDuels plugin) {
-        this(plugin, "cd");
-    }
-
-    public CDuelsExpansion(CDuels plugin, String identifier) {
         this.plugin = plugin;
-        this.identifier = identifier;
     }
 
     public String getIdentifier() {
-        return this.identifier;
+        return "cd";
     }
 
     public String getAuthor() {

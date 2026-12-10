@@ -13,7 +13,7 @@ usage-duels-top: '{prefix}&7Use &f/duels top <wins|winrate|damage|elo> [page] &7
 usage-duel-spectate: '{prefix}&7Use &f/duels spectate <player>&7.'
 usage-duels-cancel: '{prefix}&7Use &f/duels cancel <player>&7.'
 usage-duels-history: '{prefix}&7Use &f/duels history <player> [page]&7.'
-usage-dueladmin: '{prefix}&7Use &f/dueladmin create/list/edit <arena> playerspawn <1|2>|corner <1|2>/remove/kitcreate/kitedit/kitremove/reload/settings/forceend/testhooks&7.'
+usage-dueladmin: '{prefix}&7Use &f/dueladmin create/list/edit <arena> playerspawn <1|2>|corner <1|2>/disable <arena>/enable <arena>/remove/kitcreate/kitedit/kitremove/reload/settings/forceend/testhooks&7.'
 
 # Dueling
 self-duel: '{prefix}&cYou cannot duel yourself.'
@@ -69,6 +69,8 @@ spectate-worldguard-missing: '{prefix}&cWorldGuard is required for spectating in
 
 # Arenas
 arena-created: '{prefix}&aCreated arena &f%arena%&a at your current location.'
+arena-disabled: '{prefix}&eArena &f%arena% &eis disabled for maintenance. Duel admins can still choose it manually.'
+arena-enabled: '{prefix}&aArena &f%arena% &ais enabled for matchmaking again.'
 arena-updated: '{prefix}&aUpdated arena &f%arena%&a spawn &f%spawn%&a.'
 arena-region-corner-updated: '{prefix}&aUpdated region corner &f%corner% &afor arena &f%arena%&a.'
 arena-region-corner-world-mismatch: '{prefix}&cRegion corners must be set in the arena world (&f%arena%&c).'

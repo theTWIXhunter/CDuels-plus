@@ -16,6 +16,7 @@ public class Arena {
     private Location regionCornerOne;
     private Location regionCornerTwo;
     private boolean restoreRegion;
+    private boolean disabled;
 
     public Arena(String name, String worldName) {
         this.name = name;
@@ -83,6 +84,14 @@ public class Arena {
 
     public boolean isRegionRestoreEnabled() {
         return this.restoreRegion && this.hasRegion();
+    }
+
+    public boolean isDisabled() {
+        return this.disabled;
+    }
+
+    public void setDisabled(boolean disabled) {
+        this.disabled = disabled;
     }
 
     public boolean contains(Location location) {

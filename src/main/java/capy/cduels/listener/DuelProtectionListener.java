@@ -29,6 +29,7 @@ import capy.cduels.duel.DuelManager;
 import capy.cduels.duel.DuelSession;
 import capy.cduels.util.CommandAccessUtil;
 import java.util.List;
+import java.util.Locale;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.HumanEntity;
@@ -51,8 +52,15 @@ import org.bukkit.projectiles.ProjectileSource;
 
 public class DuelProtectionListener
 implements Listener {
+    private enum BlockBuildingMode {
+        BLOCK_ALL,
+        NONE,
+        PROTECT_ARENA
+    }
+
     private final CDuels plugin;
     private final DuelManager duelManager;
+    private String warnedInvalidBlockBuildingMode;
 
     public DuelProtectionListener(CDuels plugin, DuelManager duelManager) {
         this.plugin = plugin;
@@ -132,9 +140,6 @@ implements Listener {
 
     @EventHandler(priority=EventPriority.HIGH, ignoreCancelled=true)
     public void onBreak(BlockBreakEvent event) {
-        if (!this.plugin.getConfig().getBoolean("protection.block-building", true)) {
-            return;
-        }
         if (!this.canModifyBlock(event.getPlayer(), event.getBlock())) {
             event.setCancelled(true);
         }
@@ -142,20 +147,52 @@ implements Listener {
 
     @EventHandler(priority=EventPriority.HIGH, ignoreCancelled=true)
     public void onPlace(BlockPlaceEvent event) {
-        if (!this.plugin.getConfig().getBoolean("protection.block-building", true)) {
-            return;
-        }
         if (!this.canModifyBlock(event.getPlayer(), event.getBlockPlaced())) {
             event.setCancelled(true);
         }
     }
 
     private boolean canModifyBlock(Player player, Block block) {
+        BlockBuildingMode mode = this.blockBuildingMode();
+        if (mode == BlockBuildingMode.NONE) {
+            return true;
+        }
         DuelSession playerSession = this.duelManager.getSession(player.getUniqueId());
+        if (mode == BlockBuildingMode.BLOCK_ALL) {
+            return playerSession == null && this.duelManager.getSessionAt(block.getLocation()) == null;
+        }
         if (playerSession != null) {
+            if (!playerSession.getArena().hasRegion()) {
+                return false;
+            }
             return playerSession.getArena().contains(block.getLocation()) && !playerSession.isOriginalArenaBlock(block);
         }
         return this.duelManager.getSessionAt(block.getLocation()) == null;
+    }
+
+    private BlockBuildingMode blockBuildingMode() {
+        Object configuredMode = this.plugin.getConfig().get("protection.block-building", "protect-arena");
+        if (configuredMode instanceof Boolean) {
+            return (Boolean)configuredMode ? BlockBuildingMode.BLOCK_ALL : BlockBuildingMode.NONE;
+        }
+        if (configuredMode instanceof String) {
+            String mode = ((String)configuredMode).trim().toLowerCase(Locale.ROOT);
+            switch (mode) {
+                case "true":
+                    return BlockBuildingMode.BLOCK_ALL;
+                case "false":
+                    return BlockBuildingMode.NONE;
+                case "protect-arena":
+                    return BlockBuildingMode.PROTECT_ARENA;
+            }
+        }
+        String invalidMode = String.valueOf(configuredMode);
+        if (!invalidMode.equals(this.warnedInvalidBlockBuildingMode)) {
+            this.plugin.getLogger().warning("Invalid protection.block-building value '" + invalidMode
+                + "'; expected true, false, or protect-arena. Using protect-arena.");
+            this.warnedInvalidBlockBuildingMode = invalidMode;
+        }
+        return BlockBuildingMode.PROTECT_ARENA;
     }
 
     @EventHandler(priority=EventPriority.HIGH, ignoreCancelled=true)

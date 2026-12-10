@@ -70,8 +70,25 @@ implements TabExecutor {
                     return true;
                 }
                 for (Arena arena : this.arenaManager.getArenas()) {
-                    player.sendMessage(" - " + arena.getName() + " [" + (arena.isReady() ? "ready" : "incomplete") + "]");
+                    String status = arena.isDisabled()
+                        ? "disabled for maintenance"
+                        : (arena.isReady() ? "ready" : "incomplete");
+                    player.sendMessage(" - " + arena.getName() + " [" + status + "]");
                 }
+                break;
+            }
+            case "disable":
+            case "enable": {
+                if (args.length < 2) {
+                    this.messages.send((CommandSender)player, "usage-dueladmin", new String[0]);
+                    return true;
+                }
+                boolean disabled = "disable".equalsIgnoreCase(args[0]);
+                if (!this.arenaManager.setDisabled(args[1], disabled)) {
+                    this.messages.send((CommandSender)player, "arena-not-found", new String[0]);
+                    return true;
+                }
+                this.messages.send((CommandSender)player, disabled ? "arena-disabled" : "arena-enabled", "%arena%", args[1]);
                 break;
             }
             case "edit": {
@@ -203,9 +220,10 @@ implements TabExecutor {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             String input = args[0].toLowerCase();
-            return List.of("create", "list", "edit", "remove", "kitcreate", "kitedit", "kitremove", "reload", "settings", "forceend", "testhooks").stream().filter(value -> value.startsWith(input)).toList();
+            return List.of("create", "list", "edit", "remove", "disable", "enable", "kitcreate", "kitedit", "kitremove", "reload", "settings", "forceend", "testhooks").stream().filter(value -> value.startsWith(input)).toList();
         }
-        if (args.length == 2 && ("edit".equalsIgnoreCase(args[0]) || "remove".equalsIgnoreCase(args[0]))) {
+        if (args.length == 2 && ("edit".equalsIgnoreCase(args[0]) || "remove".equalsIgnoreCase(args[0])
+            || "disable".equalsIgnoreCase(args[0]) || "enable".equalsIgnoreCase(args[0]))) {
             String input = args[1].toLowerCase();
             return this.arenaManager.getArenaNames().stream().filter(value -> value.toLowerCase().startsWith(input)).toList();
         }

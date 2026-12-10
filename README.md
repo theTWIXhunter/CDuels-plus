@@ -2,12 +2,13 @@
 
 ## New Features:
 ### Arena management
-- the ability to select a certain area as the arena using the 2 corner positions (/dueladmin edit <arenaname> corner <1|2>).
-- resetting the arena after each duel. (enable/disable for each arena in the UI)
-- allow players to place blocks in the arena and break these blocks again without allowing them to destroy the arena (originally meant for cobwebs).
-- keep players locked in position until the duel starts.
-- add the ability for players to select what arena they want just like choosing a kit.
-- prevent players from leaving the selected arena during combat.
+- The ability to select a certain area as the arena using the 2 corner positions (`/dueladmin edit <arenaname> corner <1|2>`).
+- Resetting the arena after each duel. (enable/disable for each arena in the UI)
+- Allow players to place blocks in the arena and break these blocks again without allowing them to destroy the arena (originally meant for cobwebs), (configurable in config.yml).
+- Keep players locked in position until the duel starts.
+- Add the ability for players to select what arena they want just like choosing a kit (configuable in config.yml).
+- Prevent players from leaving the selected arena during combat (configurable in config.yml).
+- The ability to remove areas from the selection without having to remove them completely (`/dueladmin disable|enable`).
 
 ### Added extra leaderboard placeholders
 X has to be replaced by an integer from 1 to 5, The options are by default based on total amount of wins, this is configurable for ELO (WIP), total amount of games and % won.
