@@ -69,6 +69,13 @@ menus:
       name: '&a%arena%'
       lore:
         - '&7Click to challenge in this arena.'
+    disabled-arena-item:
+      material: BARRIER
+      name: '&c%arena% &8(Disabled)'
+      lore:
+        - '&cThis arena is currently disabled for maintenance.'
+        - '&7Only duel admins can select it.'
+        - '&eSelect only if maintenance is complete.'
 
   kit-view:
     size: 54

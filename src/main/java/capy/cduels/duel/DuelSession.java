@@ -20,6 +20,8 @@ public class DuelSession {
     private final Set<ArenaBlockPosition> originalArenaBlocks;
     private final PlayerStateSnapshot firstSnapshot;
     private final PlayerStateSnapshot secondSnapshot;
+    private boolean countdownActive;
+    private boolean combatStarted;
     private final Map<UUID, Double> damageDealt = new HashMap<UUID, Double>();
     private final Map<UUID, Double> damageTaken = new HashMap<UUID, Double>();
 
@@ -47,6 +49,23 @@ public class DuelSession {
 
     public Arena getArena() {
         return this.arena;
+    }
+
+    public boolean isCountdownActive() {
+        return this.countdownActive;
+    }
+
+    public boolean isCombatStarted() {
+        return this.combatStarted;
+    }
+
+    public void startCountdown() {
+        this.countdownActive = true;
+    }
+
+    public void finishCountdown() {
+        this.countdownActive = false;
+        this.combatStarted = true;
     }
 
     public boolean isOriginalArenaBlock(Block block) {

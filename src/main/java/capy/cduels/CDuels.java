@@ -152,7 +152,6 @@ extends JavaPlugin {
             return;
         }
         new CDuelsExpansion(this).register();
-        new CDuelsExpansion(this, "cduels").register();
     }
 
     private void startUpdateCheck() {

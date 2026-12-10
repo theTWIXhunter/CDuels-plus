@@ -54,6 +54,7 @@ public class ArenaManager {
             arena.setRegionCornerOne(LocationUtil.deserialize(arenaSection.getString("corner1")));
             arena.setRegionCornerTwo(LocationUtil.deserialize(arenaSection.getString("corner2")));
             arena.setRegionRestoreEnabled(arenaSection.getBoolean("restore-region", arena.hasRegion()));
+            arena.setDisabled(arenaSection.getBoolean("disabled", false));
             this.arenas.put(name.toLowerCase(), arena);
         }
     }
@@ -68,6 +69,7 @@ public class ArenaManager {
             configuration.set(path + ".corner1", (Object)LocationUtil.serialize(arena.getRegionCornerOne()));
             configuration.set(path + ".corner2", (Object)LocationUtil.serialize(arena.getRegionCornerTwo()));
             configuration.set(path + ".restore-region", arena.isRegionRestoreEnabled());
+            configuration.set(path + ".disabled", arena.isDisabled());
         }
         try {
             configuration.save(this.file);
@@ -91,6 +93,16 @@ public class ArenaManager {
             return true;
         }
         return false;
+    }
+
+    public boolean setDisabled(String name, boolean disabled) {
+        Arena arena = this.getArena(name);
+        if (arena == null) {
+            return false;
+        }
+        arena.setDisabled(disabled);
+        this.save();
+        return true;
     }
 
     public Arena getArena(String name) {
