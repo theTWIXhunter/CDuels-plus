@@ -1,0 +1,143 @@
+# ============================================================ #
+#   ____ ____             _      _                             #
+#  / ___|  _ \ _   _  ___| |___ | |                            #
+# | |   | | | | | | |/ _ \ / __|| |                            #
+# | |___| |_| | |_| |  __/ \__ \| |                            #
+#  \____|____/ \__,_|\___|_|___/|_|                            #
+# ============================================================ #
+# Version  : 1.2.0-beta
+# Author   : CapyBara_Man69
+# Notes    :
+# - leaderboard-command-enabled is read at startup. Restart required.
+# - Keep this file in UTF-8 and preserve spacing/indentation.
+# - Use menu.yml and messages.yml for full UI/message customization.
+# ============================================================ #
+
+# Update check settings
+compatibility:
+  # Automatic version check against Modrinth project cduels.
+  update-check:
+    enabled: true
+  # PlaceholderAPI expansions are applied automatically if the plugin is installed.
+  placeholderapi: true
+
+# Duel settings
+duel:
+  # How long a duel request stays valid.
+  request-timeout-seconds: 60
+  # Countdown shown before combat becomes active.
+  countdown-seconds: 5
+  # Title text shown during countdown. Supports legacy, hex, RGB, or MiniMessage.
+  countdown-title: '&e%seconds%'
+  countdown-subtitle: '&7Get ready'
+  # Random is recommended. Round-robin uses the first free arena it finds.
+  arena-selection: random
+  # Let challengers choose an arena after selecting a kit. Random follows arena-selection above.
+  arena-selection-menu-enabled: true
+  # If true, players get a clean inventory when a duel starts.
+  clear-inventory-before-duel: true
+  # If true, players are returned to their pre-duel state when the duel ends.
+  restore-inventory-on-end: true
+  # Console command hooks (no leading slash). Reload with /dueladmin reload.
+  # Supports one string or a YAML list. Empty entries are ignored.
+  # Placeholders: %winner%, %loser%, %player%, %opponent%, %kit%, %arena%, %reason%
+  # On duel start, %player% / %opponent% are the two fighters (winner/loser names are the same order).
+  # Example arena regen (Arenaregen):
+  #   duel-end-command:
+  #     - "arenaregen regen %arena%"
+  duel-start-command: []
+  duel-end-command: []
+  # Ticks to wait after a duel ends before duel-end-command runs (lets players teleport out first).
+  duel-end-command-delay-ticks: 20
+  # Log resolved hook commands to console (use for testing "say hello" etc.).
+  command-hooks:
+    debug: false
+  # Hides scoreboard spam from combat if your server uses one.
+  keep-scoreboard-hidden: true
+  # Inventory size for the challenge kit picker.
+  kit-menu-size: 54
+  # If true, duel requests are blocked whenever every arena is busy.
+  block-duels-when-arenas-busy: true
+  # Max number of duel history records to keep.
+  history-max-records: 500
+  # Enables /duels top and /duels leaderboard commands.
+  # This setting is read at startup and requires a server restart to apply.
+  leaderboard-command-enabled: true
+  # Entries per page shown in duel leaderboards.
+  leaderboard-page-size: 10
+  cooldown-seconds: 0
+  rematch-offer-seconds: 60
+  fireworks-on-win: true
+  queue:
+    enabled: true
+  elo:
+    enabled: true
+    k-factor: 32
+    announce-change: true
+  sounds:
+    start: ENTITY_EXPERIENCE_ORB_PICKUP
+    win: ENTITY_PLAYER_LEVELUP
+    lose: ENTITY_VILLAGER_NO
+
+# In-duel protection (bypass: cduels.bypass.protection)
+protection:
+  block-commands: true
+  command-allowlist-mode: false
+  allowed-commands:
+    - duels
+    - duel
+    - duelaccept
+    - dueldeny
+    - msg
+    - r
+    - reply
+  blocked-commands:
+    - spawn
+    - tpa
+    - home
+    - rtp
+  block-teleports: true
+  # During duels, allow edits only to non-original blocks inside the arena region.
+  # Set both arena corners with /dueladmin edit <arena> corner <1|2>.
+  # Setting this to false disables this block protection.
+  block-building: true
+  block-item-drop: true
+  block-item-pickup: true
+  block-external-damage: true
+  freeze-hunger: false
+
+# Spectator settings
+spectate:
+  enabled: true
+  kick-on-match-end: true
+  # If set, /duel spectate only works when the player is inside this WorldGuard region.
+  worldguard:
+    region: ''
+
+# Arena admin settings
+admin:
+  # How many arenas to show per text page when listing through /dueladmin list.
+  list-page-size: 8
+
+# Menu titles and GUI sizing
+# Edit all the menu items and lores in menus.yml. 
+menus:
+  kit-menu-title: '&8Select Kit'
+  kit-view-title: '&8Kit Preview: %kit%'
+  kit-editor-title: '&8Kit Editor: %kit%'
+  settings-title: '&8Duels Settings'
+  settings-menu-size: 54
+
+# Additional behavior toggles
+behavior:
+  end-match-on-quit: true
+  end-match-on-lethal-damage: true
+  allow-spectators-to-open-kit-viewer: true
+
+# Visual defaults
+ui:
+  # The kit icon is picked from the first non-air item by default.
+  kit-icon-source: first-item
+  # If true, menu items use clean filler glass for borders.
+  use-filler-panels: true
+

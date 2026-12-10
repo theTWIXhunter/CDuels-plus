@@ -1,0 +1,11 @@
+# MySQL Configuration
+# This file contains the configuration settings for connecting to a MySQL database.
+mysql:
+  enabled: false
+  host: 127.0.0.1
+  port: 3306
+  database: cduels
+  username: root
+  password: "change-me"
+  ssl: false
+  table-prefix: cduels_
