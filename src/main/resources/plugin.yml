@@ -1,0 +1,87 @@
+name: CDuels
+version: 1.2.0-beta
+main: capy.cduels.CDuels
+api-version: '1.21'
+author: CapyBara_Man69
+softdepend: [PlaceholderAPI, WorldGuard]
+
+commands:
+  duel:
+    description: Challenge a player to a duel.
+    usage: /duel <player>
+    aliases: [cd]
+  duels:
+    description: Duels utility command hub.
+    usage: /duels <subcommand>
+  duelaccept:
+    description: Accept a duel request.
+    usage: /duelaccept
+  dueldeny:
+    description: Deny a duel request.
+    usage: /dueldeny
+  dueladmin:
+    description: Administrative duel and arena management commands.
+    usage: /dueladmin <subcommand>
+  duelsadmin:
+    description: Opens the in-game duels settings menu.
+    usage: /duelsadmin
+
+permissions:
+  cduels.command:
+    default: true
+    children:
+      cduels.command.duel: true
+      cduels.command.duels: true
+      cduels.command.duelaccept: true
+      cduels.command.dueldeny: true
+      cduels.command.dueladmin: true
+      cduels.command.duelsadmin: true
+  cduels.command.duels:
+    default: true
+    children:
+      cduels.command.duels.history: false
+  cduels.command.duel:
+    default: true
+    children:
+      cduels.command.duel.spectate: true
+      cduels.command.duel.stopspectate: true
+      cduels.command.duel.leave: true
+      cduels.command.duel.viewkit: true
+  cduels.command.duel.spectate:
+    default: true
+  cduels.command.duel.stopspectate:
+    default: true
+  cduels.command.duel.leave:
+    default: true
+  cduels.command.duel.viewkit:
+    default: true
+  cduels.command.duels.history:
+    default: op
+  cduels.command.duelaccept:
+    default: true
+  cduels.command.dueldeny:
+    default: true
+  cduels.command.dueladmin:
+    default: op
+  cduels.command.duelsadmin:
+    default: op
+  cduels.duel:
+    default: true
+  cduels.duel.accept:
+    default: true
+  cduels.admin:
+    default: op
+    children:
+      cduels.admin.reload: true
+      cduels.admin.dueladmin: true
+      cduels.admin.duelsadmin: true
+  cduels.admin.reload:
+    default: op
+  cduels.admin.dueladmin:
+    default: op
+  cduels.admin.duelsadmin:
+    default: op
+  cduels.bypass.protection:
+    default: op
+  cduels.bypass.requests-disabled:
+    default: op

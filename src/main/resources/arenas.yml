@@ -1,0 +1,5 @@
+# Set region corners with /dueladmin edit <arena> corner 1 and corner 2.
+# Region restoration is disabled when corners are missing. With both corners set,
+# restore-region defaults to true; toggle it per arena from /duelsadmin > Arenas and Kits.
+# Each arena's corner values use the same world;x;y;z;yaw;pitch format as its spawn values.
+arenas: {}

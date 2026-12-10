@@ -1,0 +1,318 @@
+# Edit all menus in detail here.
+menus:
+  kit-selection:
+    size: 54
+    title: '&8Select Kit'
+    filler:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+    buttons:
+      previous-page:
+        slot: 45
+        material: ARROW
+        name: '&ePrevious Page'
+        lore:
+          - '&7Go to the previous page.'
+      next-page:
+        slot: 53
+        material: ARROW
+        name: '&eNext Page'
+        lore:
+          - '&7Go to the next page.'
+      cancel:
+        slot: 49
+        material: BARRIER
+        name: '&cCancel'
+        lore:
+          - '&7Close without sending a request.'
+    kit-item:
+      material: DIAMOND_SWORD
+      name: '&f%kit%'
+      lore:
+        - '&7Click to challenge with this kit.'
+
+  arena-selection:
+    size: 54
+    title: '&8Select Arena'
+    filler:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+    buttons:
+      previous-page:
+        slot: 45
+        material: ARROW
+        name: '&ePrevious Page'
+        lore:
+          - '&7Go to the previous page.'
+      next-page:
+        slot: 53
+        material: ARROW
+        name: '&eNext Page'
+        lore:
+          - '&7Go to the next page.'
+      random:
+        slot: 49
+        material: NETHER_STAR
+        name: '&eRandom Arena'
+        lore:
+          - '&7Use the configured arena selection mode.'
+      cancel:
+        slot: 48
+        material: BARRIER
+        name: '&cCancel'
+        lore:
+          - '&7Close without sending a request.'
+    arena-item:
+      material: PAPER
+      name: '&a%arena%'
+      lore:
+        - '&7Click to challenge in this arena.'
+
+  kit-view:
+    size: 54
+    title: '&8Kit Preview: %kit%'
+    filler:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+    buttons:
+      close:
+        slot: 45
+        material: BARRIER
+        name: '&cClose'
+        lore:
+          - '&7Close this menu'
+
+  kit-editor:
+    size: 54
+    title: '&8Kit Editor: %kit%'
+    filler:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+    buttons:
+      layout-help:
+        slot: 41
+        material: BOOK
+        name: '&bLayout Guide'
+        lore:
+          - '&7Open the slot guide menu.'
+      save:
+        slot: 45
+        material: LIME_CONCRETE
+        name: '&aSave Kit'
+        lore:
+          - '&7Click to save this kit.'
+      cancel:
+        slot: 49
+        material: BARRIER
+        name: '&cCancel'
+        lore:
+          - '&7Discard changes and close.'
+
+  kit-editor-layout:
+    size: 54
+    title: '&8Kit Layout Guide'
+    filler:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+    entries:
+      helmet:
+        slot: 36
+        material: LEATHER_HELMET
+        name: '&eHelmet Slot'
+        lore:
+          - '&7Place helmet items in slot &f36&7.'
+      chestplate:
+        slot: 37
+        material: LEATHER_CHESTPLATE
+        name: '&eChestplate Slot'
+        lore:
+          - '&7Place chestplates in slot &f37&7.'
+      leggings:
+        slot: 38
+        material: LEATHER_LEGGINGS
+        name: '&eLeggings Slot'
+        lore:
+          - '&7Place leggings in slot &f38&7.'
+      boots:
+        slot: 39
+        material: LEATHER_BOOTS
+        name: '&eBoots Slot'
+        lore:
+          - '&7Place boots in slot &f39&7.'
+      offhand:
+        slot: 40
+        material: SHIELD
+        name: '&eOffhand Slot'
+        lore:
+          - '&7Place offhand item in slot &f40&7.'
+    buttons:
+      back:
+        slot: 45
+        material: OAK_DOOR
+        name: '&eBack'
+        lore:
+          - '&7Return to kit editor.'
+      close:
+        slot: 49
+        material: BARRIER
+        name: '&cClose'
+        lore:
+          - '&7Close this menu.'
+
+  settings:
+    size: 54
+    title: '&8Duels Settings'
+    filler:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+    buttons:
+      close:
+        slot: 49
+        material: BARRIER
+        name: '&cClose'
+        lore:
+          - '&7Close this menu'
+    entries:
+      clear-inventory:
+        slot: 10
+        enabled:
+          material: LIME_DYE
+          name: '&aClear inventory before duel'
+          lore:
+            - '&7Status: &aEnabled'
+            - '&7Click to disable this setting.'
+        disabled:
+          material: GRAY_DYE
+          name: '&cClear inventory before duel'
+          lore:
+            - '&7Status: &cDisabled'
+            - '&7Click to enable this setting.'
+      end-on-quit:
+        slot: 12
+        enabled:
+          material: LIME_DYE
+          name: '&aEnd match on quit'
+          lore:
+            - '&7Status: &aEnabled'
+            - '&7Click to disable this setting.'
+        disabled:
+          material: GRAY_DYE
+          name: '&cEnd match on quit'
+          lore:
+            - '&7Status: &cDisabled'
+            - '&7Click to enable this setting.'
+      end-on-death:
+        slot: 14
+        enabled:
+          material: LIME_DYE
+          name: '&aEnd match on lethal damage'
+          lore:
+            - '&7Status: &aEnabled'
+            - '&7Click to disable this setting.'
+        disabled:
+          material: GRAY_DYE
+          name: '&cEnd match on lethal damage'
+          lore:
+            - '&7Status: &cDisabled'
+            - '&7Click to enable this setting.'
+      hide-scoreboard:
+        slot: 16
+        enabled:
+          material: LIME_DYE
+          name: '&aKeep scoreboard hidden'
+          lore:
+            - '&7Status: &aEnabled'
+            - '&7Click to disable this setting.'
+        disabled:
+          material: GRAY_DYE
+          name: '&cKeep scoreboard hidden'
+          lore:
+            - '&7Status: &cDisabled'
+            - '&7Click to enable this setting.'
+      request-timeout:
+        slot: 28
+        material: CLOCK
+        name: '&eRequest timeout'
+        lore:
+          - '&7Current: &f%value% seconds'
+      countdown:
+        slot: 30
+        material: REDSTONE
+        name: '&eCountdown length'
+        lore:
+          - '&7Current: &f%value% seconds'
+      arena-mode:
+        slot: 32
+        material: COMPASS
+        name: '&eArena selection mode'
+        lore:
+          - '&7Current: &f%mode%'
+          - '&7Click to cycle modes.'
+          - '&8Modes: random, round-robin, first-ready'
+      reload:
+        slot: 34
+        material: BOOK
+        name: '&aReload configs'
+        lore:
+          - '&7Reload config.yml, messages.yml, menu.yml, arenas.yml and kits.yml'
+      info:
+        slot: 40
+        material: SUNFLOWER
+        name: '&bArenas and kits'
+        lore:
+          - '&7Open a browser of all arenas and kits.'
+
+  overview:
+    size: 54
+    title: '&8Arenas & Kits'
+    filler:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+    buttons:
+      previous-page:
+        slot: 45
+        material: ARROW
+        name: '&ePrevious Page'
+        lore:
+          - '&7Go to the previous page.'
+      next-page:
+        slot: 53
+        material: ARROW
+        name: '&eNext Page'
+        lore:
+          - '&7Go to the next page.'
+      back:
+        slot: 48
+        material: OAK_DOOR
+        name: '&eBack'
+        lore:
+          - '&7Back to settings'
+      close:
+        slot: 49
+        material: BARRIER
+        name: '&cClose'
+        lore:
+          - '&7Close this menu'
+    arena-item:
+      material: PAPER
+      name: '&a%arena%'
+      lore:
+        - '&7World: &f%world%'
+        - '&7Status: &f%status%'
+        - '&7Spawn 1: &f%spawn1%'
+        - '&7Spawn 2: &f%spawn2%'
+        - '&eClick to toggle region restoration.'
+    kit-item:
+      material: DIAMOND_SWORD
+      name: '&b%kit%'
+      lore:
+        - '&7Preview: &f%preview%'
+        - '&7Stored items: &f%count%'
+
