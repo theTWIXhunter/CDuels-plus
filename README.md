@@ -1,4 +1,4 @@
-# CDuels for by theTWIXhunter (Fork of [original by CapyBara_Man69](https://modrinth.com/plugin/cduels))
+# CDuels+ by theTWIXhunter (Fork of [original by CapyBara_Man69](https://modrinth.com/plugin/cduels))
 
 ## New Features:
 ### Arena management
