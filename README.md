@@ -9,7 +9,7 @@
 - add the ability for players to select what arena they want just like choosing a kit.
 - prevent players from leaving the selected arena during combat.
 
-### added extra leaderboard placeholders
+### Added extra leaderboard placeholders
 X has to be replaced by an integer from 1 to 5, The options are by default based on total amount of wins, this is configurable for ELO (WIP), total amount of games and % won.
 - `%cd_top_X_name%`: Gets replaced by the username of the top X player.
 - `%cd_top_X_wins%`: Gets replaced by the amount of games won the top X player has.
