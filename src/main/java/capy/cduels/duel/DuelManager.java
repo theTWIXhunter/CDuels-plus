@@ -528,64 +528,105 @@ public class DuelManager {
     }
 
     private void startMatch(Player firstPlayer, Player secondPlayer, String kitName, String requestedArenaName, boolean allowDisabledArena) {
+        this.startMatch(firstPlayer, secondPlayer, kitName, requestedArenaName, allowDisabledArena, false);
+    }
+
+    public void startTestMatch(Player player, String kitName, String requestedArenaName) {
+        if (this.isInDuel(player.getUniqueId())) {
+            this.messages.send((CommandSender)player, "duel-in-progress", new String[0]);
+            return;
+        }
+        if (this.kitManager.getKit(kitName) == null) {
+            this.messages.send((CommandSender)player, "kit-not-found", new String[0]);
+            return;
+        }
+        this.startMatch(player, null, kitName, requestedArenaName, true, true);
+    }
+
+    private void startMatch(Player firstPlayer, Player secondPlayer, String kitName, String requestedArenaName, boolean allowDisabledArena, boolean testDuel) {
         final Arena arena = requestedArenaName == null
             ? this.chooseArena()
             : this.freeArenas(allowDisabledArena).stream().filter(candidate -> candidate.getName().equalsIgnoreCase(requestedArenaName)).findFirst().orElse(null);
         if (arena == null) {
             if (requestedArenaName != null) {
                 this.messages.send((CommandSender)firstPlayer, "arena-unavailable", "%arena%", requestedArenaName);
-                this.messages.send((CommandSender)secondPlayer, "arena-unavailable", "%arena%", requestedArenaName);
+                if (secondPlayer != null) {
+                    this.messages.send((CommandSender)secondPlayer, "arena-unavailable", "%arena%", requestedArenaName);
+                }
                 return;
             }
             if (this.arenaManager.getArenas().isEmpty()) {
                 this.messages.send((CommandSender)firstPlayer, "no-arenas", new String[0]);
-                this.messages.send((CommandSender)secondPlayer, "no-arenas", new String[0]);
+                if (secondPlayer != null) {
+                    this.messages.send((CommandSender)secondPlayer, "no-arenas", new String[0]);
+                }
             } else {
                 this.messages.send((CommandSender)firstPlayer, "no-free-arenas", new String[0]);
-                this.messages.send((CommandSender)secondPlayer, "no-free-arenas", new String[0]);
+                if (secondPlayer != null) {
+                    this.messages.send((CommandSender)secondPlayer, "no-free-arenas", new String[0]);
+                }
             }
             return;
         }
         DuelKit kit = this.kitManager.getKit(kitName);
         if (kit == null) {
             this.messages.send((CommandSender)firstPlayer, "kit-not-found", new String[0]);
-            this.messages.send((CommandSender)secondPlayer, "kit-not-found", new String[0]);
+            if (secondPlayer != null) {
+                this.messages.send((CommandSender)secondPlayer, "kit-not-found", new String[0]);
+            }
             return;
         }
         Set<ArenaBlockPosition> originalArenaBlocks = this.regionSnapshots.capture(arena);
         if (originalArenaBlocks == null) {
             this.messages.send((CommandSender)firstPlayer, "arena-region-snapshot-failed", "%arena%", arena.getName());
-            this.messages.send((CommandSender)secondPlayer, "arena-region-snapshot-failed", "%arena%", arena.getName());
+            if (secondPlayer != null) {
+                this.messages.send((CommandSender)secondPlayer, "arena-region-snapshot-failed", "%arena%", arena.getName());
+            }
             return;
         }
         PlayerStateSnapshot firstSnapshot = new PlayerStateSnapshot(firstPlayer);
-        PlayerStateSnapshot secondSnapshot = new PlayerStateSnapshot(secondPlayer);
-        DuelSession session = new DuelSession(firstPlayer.getUniqueId(), secondPlayer.getUniqueId(), kitName, arena, firstSnapshot, secondSnapshot, originalArenaBlocks);
+        PlayerStateSnapshot secondSnapshot = secondPlayer == null ? null : new PlayerStateSnapshot(secondPlayer);
+        UUID secondPlayerId = secondPlayer == null ? UUID.randomUUID() : secondPlayer.getUniqueId();
+        DuelSession session = new DuelSession(firstPlayer.getUniqueId(), secondPlayerId, kitName, arena, firstSnapshot, secondSnapshot, originalArenaBlocks, testDuel);
         this.sessionsByPlayer.put(firstPlayer.getUniqueId(), session);
-        this.sessionsByPlayer.put(secondPlayer.getUniqueId(), session);
+        this.sessionsByPlayer.put(secondPlayerId, session);
         this.teleportForDuel(firstPlayer, arena.getSpawnOne());
-        this.teleportForDuel(secondPlayer, arena.getSpawnTwo());
+        if (secondPlayer != null) {
+            this.teleportForDuel(secondPlayer, arena.getSpawnTwo());
+        }
         if (this.plugin.getConfig().getBoolean("duel.clear-inventory-before-duel", true)) {
             firstPlayer.getInventory().clear();
-            secondPlayer.getInventory().clear();
+            if (secondPlayer != null) {
+                secondPlayer.getInventory().clear();
+            }
         }
         kit.apply(firstPlayer);
-        kit.apply(secondPlayer);
+        if (secondPlayer != null) {
+            kit.apply(secondPlayer);
+        }
         firstPlayer.setGameMode(GameMode.SURVIVAL);
-        secondPlayer.setGameMode(GameMode.SURVIVAL);
+        if (secondPlayer != null) {
+            secondPlayer.setGameMode(GameMode.SURVIVAL);
+        }
         this.setFullHealth(firstPlayer);
-        this.setFullHealth(secondPlayer);
+        if (secondPlayer != null) {
+            this.setFullHealth(secondPlayer);
+        }
         firstPlayer.setFoodLevel(20);
-        secondPlayer.setFoodLevel(20);
+        if (secondPlayer != null) {
+            secondPlayer.setFoodLevel(20);
+        }
         firstPlayer.setSaturation(20.0f);
-        secondPlayer.setSaturation(20.0f);
+        if (secondPlayer != null) {
+            secondPlayer.setSaturation(20.0f);
+        }
         final int countdownSeconds = Math.max(0, this.plugin.getConfig().getInt("duel.countdown-seconds", 5));
         firstPlayer.setInvulnerable(true);
-        secondPlayer.setInvulnerable(true);
+        if (secondPlayer != null) {
+            secondPlayer.setInvulnerable(true);
+        }
         if (countdownSeconds <= 0) {
-            this.finishCountdown(firstPlayer, secondPlayer, arena, kitName);
-            this.fireDuelStartEvent(firstPlayer, secondPlayer, arena, kitName);
-            this.runCommandList("duel.duel-start-command", firstPlayer, secondPlayer, arena, kitName, "", null, null);
+            this.startCombat(firstPlayer, secondPlayer, secondPlayerId, arena, kitName, testDuel);
             return;
         }
         session.startCountdown();
@@ -598,18 +639,19 @@ public class DuelManager {
 
             @Override
             public void run() {
-                if (!(firstPlayer.isOnline() && secondPlayer.isOnline() && DuelManager.this.isInDuel(firstPlayer.getUniqueId()) && DuelManager.this.isInDuel(secondPlayer.getUniqueId()))) {
+                if (!firstPlayer.isOnline() || !DuelManager.this.isInDuel(firstPlayer.getUniqueId())
+                    || secondPlayer != null && (!secondPlayer.isOnline() || !DuelManager.this.isInDuel(secondPlayer.getUniqueId()))) {
                     if (firstPlayer.isOnline()) {
                         firstPlayer.setInvulnerable(false);
                     }
-                    if (secondPlayer.isOnline()) {
+                    if (secondPlayer != null && secondPlayer.isOnline()) {
                         secondPlayer.setInvulnerable(false);
                     }
                     taskHolder[0].cancel();
                     if (DuelManager.this.isInDuel(firstPlayer.getUniqueId())) {
                         if (!firstPlayer.isOnline()) {
                             DuelManager.this.endDuel(firstPlayer.getUniqueId(), "quit");
-                        } else if (!secondPlayer.isOnline()) {
+                        } else if (secondPlayer != null && !secondPlayer.isOnline()) {
                             DuelManager.this.endDuel(secondPlayer.getUniqueId(), "quit");
                         } else {
                             DuelManager.this.endDuel(firstPlayer.getUniqueId(), "cancelled");
@@ -618,14 +660,14 @@ public class DuelManager {
                     return;
                 }
                 if (this.remaining <= 0) {
-                    DuelManager.this.finishCountdown(firstPlayer, secondPlayer, arena, kitName);
-                    DuelManager.this.fireDuelStartEvent(firstPlayer, secondPlayer, arena, kitName);
-                    DuelManager.this.runCommandList("duel.duel-start-command", firstPlayer, secondPlayer, arena, kitName, "", null, null);
+                    DuelManager.this.startCombat(firstPlayer, secondPlayer, secondPlayerId, arena, kitName, testDuel);
                     taskHolder[0].cancel();
                     return;
                 }
                 DuelManager.this.sendCountdownTitle(firstPlayer, this.remaining);
-                DuelManager.this.sendCountdownTitle(secondPlayer, this.remaining);
+                if (secondPlayer != null) {
+                    DuelManager.this.sendCountdownTitle(secondPlayer, this.remaining);
+                }
                 --this.remaining;
             }
         }, 0L, 20L);
@@ -647,8 +689,8 @@ public class DuelManager {
         this.sessionsByPlayer.remove(session.getFirstPlayer());
         this.sessionsByPlayer.remove(session.getSecondPlayer());
         UUID loserId = session.other(winnerId);
-        String winnerName = this.playerName(winnerId);
-        String loserName = this.playerName(loserId);
+        String winnerName = session.isTestingPlayer(winnerId) ? "TESTING" : this.playerName(winnerId);
+        String loserName = session.isTestingPlayer(loserId) ? "TESTING" : this.playerName(loserId);
         String reasonLabel = this.reasonLabel(reason, winnerName, loserName);
         Player first = Bukkit.getPlayer((UUID)session.getFirstPlayer());
         Player second = Bukkit.getPlayer((UUID)session.getSecondPlayer());
@@ -681,7 +723,7 @@ public class DuelManager {
         if (second != null && second.isOnline()) {
             this.showEndTitle(second, winnerId, winnerName, loserName, reason);
         }
-        if (loserId != null) {
+        if (loserId != null && !session.isTestDuel()) {
             DuelEloUtil.EloResult eloPreview = null;
             if (this.plugin.getConfig().getBoolean("duel.elo.enabled", true) && this.plugin.getConfig().getBoolean("duel.elo.announce-change", true)) {
                 eloPreview = this.stats.previewEloChange(winnerId, loserId);
@@ -1305,20 +1347,43 @@ public class DuelManager {
         return player.hasPermission("cduels.admin") || player.hasPermission("cduels.command.dueladmin");
     }
 
+    private void startCombat(Player firstPlayer, Player secondPlayer, UUID secondPlayerId, Arena arena, String kitName, boolean testDuel) {
+        this.finishCountdown(firstPlayer, secondPlayer, arena, kitName);
+        Bukkit.getPluginManager().callEvent((Event)new DuelStartEvent(firstPlayer.getUniqueId(), secondPlayerId, kitName, arena.getName()));
+        this.playConfiguredSound(firstPlayer, "duel.sounds.start");
+        this.playConfiguredSound(secondPlayer, "duel.sounds.start");
+        this.runCommandList(
+            "duel.duel-start-command",
+            firstPlayer,
+            secondPlayer,
+            arena,
+            kitName,
+            "",
+            null,
+            testDuel ? "TESTING" : null
+        );
+    }
+
     private void finishCountdown(Player firstPlayer, Player secondPlayer, Arena arena, String kitName) {
         DuelSession session = this.getSession(firstPlayer.getUniqueId());
         if (session != null) {
             session.finishCountdown();
         }
-        if (!firstPlayer.isOnline() || !secondPlayer.isOnline()) {
+        if (!firstPlayer.isOnline() || secondPlayer != null && !secondPlayer.isOnline()) {
             firstPlayer.setInvulnerable(false);
-            secondPlayer.setInvulnerable(false);
+            if (secondPlayer != null) {
+                secondPlayer.setInvulnerable(false);
+            }
             return;
         }
         firstPlayer.setInvulnerable(false);
-        secondPlayer.setInvulnerable(false);
+        if (secondPlayer != null) {
+            secondPlayer.setInvulnerable(false);
+        }
         this.messages.send((CommandSender)firstPlayer, "duel-started", "%arena%", arena.getName(), "%kit%", kitName);
-        this.messages.send((CommandSender)secondPlayer, "duel-started", "%arena%", arena.getName(), "%kit%", kitName);
+        if (secondPlayer != null) {
+            this.messages.send((CommandSender)secondPlayer, "duel-started", "%arena%", arena.getName(), "%kit%", kitName);
+        }
     }
 
     private void runCommandList(String configPath, Player primaryPlayer, Player secondaryPlayer, Arena arena, String kitName, String reason, String primaryNameOverride, String secondaryNameOverride) {
@@ -1649,12 +1714,6 @@ public class DuelManager {
             }
             this.spectatingPlayers.remove(spectatorId);
         }
-    }
-
-    private void fireDuelStartEvent(Player firstPlayer, Player secondPlayer, Arena arena, String kitName) {
-        Bukkit.getPluginManager().callEvent((Event)new DuelStartEvent(firstPlayer.getUniqueId(), secondPlayer.getUniqueId(), kitName, arena.getName()));
-        this.playConfiguredSound(firstPlayer, "duel.sounds.start");
-        this.playConfiguredSound(secondPlayer, "duel.sounds.start");
     }
 
     private void playConfiguredSound(Player player, String configPath) {

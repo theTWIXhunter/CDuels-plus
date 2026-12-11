@@ -373,6 +373,10 @@ implements TabExecutor {
     }
 
     private String resolveName(UUID playerId) {
+        DuelSession session = this.duelManager.getSession(playerId);
+        if (session != null && session.isTestingPlayer(playerId)) {
+            return "TESTING";
+        }
         Player online = Bukkit.getPlayer((UUID)playerId);
         if (online != null) {
             return online.getName();

@@ -119,6 +119,7 @@ CDuels+ is a configurable PvP duel plugin for Spigot/Paper 1.21+ servers. Player
 | `/dueladmin reload` | Reload plugin configuration and data. | `cduels.admin.reload` |
 | `/dueladmin forceend <player>` | Force-end the duel containing that player. | `cduels.admin.dueladmin` or `cduels.command.dueladmin` |
 | `/dueladmin testhooks [start\|end] [arena]` | Run command hooks in test mode. | `cduels.admin.dueladmin` or `cduels.command.dueladmin` |
+| `/dueladmin testduel` | Start a test duel without an opponent. | `cduels.admin.dueladmin` or `cduels.command.dueladmin` |
 | `/duelsadmin` | Open the in-game settings menu. | `cduels.admin.duelsadmin` or `cduels.command.duelsadmin` |
 
 Leaderboard commands are available only when `duel.leaderboard-command-enabled` is `true`; this setting requires a restart.
