@@ -1,7 +1,7 @@
 # CDuels+ by theTWIXhunter (based on CDuels by CapyBara_Man69)
 
 > [!NOTE]
-> This Plugin is based on [the original CDuels plugin made by CapyBara_Man69]((https://modrinth.com/plugin/cduels)) which was listed as MIT at the time I made my own copy of their plugin (from now on reffered to as 'forked') their plugin and added a bunch of new features (this was on 9 december 2026). I have offered them to take over my features just like I would have created a PR in an open-source plugin and they were not interested. On the 10th of december 2026 he switched his projects to the ARR licence so no new features from his plugin will be added here (unless I add them myself) but I will still continue to maintain this plugin based on the original code from before the 10th of December.
+> This Plugin is based on [the original CDuels plugin made by CapyBara_Man69]((https://modrinth.com/plugin/cduels)) which was listed as MIT at the time I made my own copy of their plugin (from now on reffered to as 'forked') their plugin and added a bunch of new features (this was on 9 december 2026). I have offered them to take over my features just like I would have created a PR in an open-source plugin and they were not interested. On the 10th of december 2026 he switched his projects to the ARR licence so no new features from his plugin will be added here (unless I add them myself) but I will still continue to maintain this plugin based on the original code from before the 10th of December. DO NOT ASK THEM FOR SUPPORT! CONTACT ME IN MY DISCORD (see modrinth)!
 
 CDuels+ is a configurable PvP duel plugin for Spigot/Paper 1.21+ servers. Players can challenge others, select a kit and arena, fight through a countdown, and return to their previous state when the match ends.
 

@@ -20,8 +20,8 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public class UpdateChecker {
-    private static final String MODRINTH_PROJECT_PAGE = "https://modrinth.com/plugin/cduels";
-    private static final String MODRINTH_VERSIONS_API = "https://api.modrinth.com/v2/project/cduels/version";
+    private static final String MODRINTH_PROJECT_PAGE = "https://modrinth.com/plugin/cduels-plus";
+    private static final String MODRINTH_VERSIONS_API = "https://api.modrinth.com/v2/project/cduels-plus/version";
     private final JavaPlugin plugin;
 
     public UpdateChecker(JavaPlugin plugin) {
@@ -65,12 +65,12 @@ public class UpdateChecker {
             String text = json.toString();
             int markerIndex = text.indexOf(marker = "\"version_number\":\"");
             if (markerIndex < 0) {
-                throw new IOException("No version found in Modrinth response for https://modrinth.com/plugin/cduels");
+                throw new IOException("No version found in Modrinth response for " + MODRINTH_PROJECT_PAGE);
             }
             int valueStart = markerIndex + marker.length();
             int valueEnd = text.indexOf(34, valueStart);
             if (valueEnd <= valueStart) {
-                throw new IOException("Malformed version value in Modrinth response for https://modrinth.com/plugin/cduels");
+                throw new IOException("Malformed version value in Modrinth response for " + MODRINTH_PROJECT_PAGE);
             }
             String string = text.substring(valueStart, valueEnd).trim();
             return string;
