@@ -25,6 +25,7 @@ import capy.cduels.data.DuelStatsService;
 import capy.cduels.data.KitManager;
 import capy.cduels.data.MenuService;
 import capy.cduels.data.MessageService;
+import capy.cduels.data.PluginDataMigrator;
 import capy.cduels.data.UpdateChecker;
 import capy.cduels.duel.DuelManager;
 import capy.cduels.gui.KitEditorListener;
@@ -33,6 +34,9 @@ import capy.cduels.listener.DuelMatchListener;
 import capy.cduels.listener.DuelProtectionListener;
 import capy.cduels.listener.SettingsChatInputListener;
 import capy.cduels.placeholder.CDuelsExpansion;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandExecutor;
@@ -68,12 +72,28 @@ extends JavaPlugin {
         logger.info("Java: " + System.getProperty("java.version"));
         logger.info("==================================================");
         logger.info("[Startup] Loading configuration and data files...");
+        Path currentDataDirectory = this.getDataFolder().toPath();
+        Path legacyDataDirectory = currentDataDirectory.resolveSibling("CDuels");
+        try {
+            PluginDataMigrator.migrate(legacyDataDirectory, currentDataDirectory, logger::warning);
+        }
+        catch (IOException exception) {
+            logger.log(Level.SEVERE, "Unable to migrate data from the old CDuels folder. Plugin startup was stopped to protect existing data.", exception);
+            this.getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         this.saveDefaultConfig();
         this.saveResource("messages.yml", false);
         this.saveResource("menu.yml", false);
         this.saveResource("arenas.yml", false);
         this.saveResource("kits.yml", false);
         this.saveResource("mysql.yml", false);
+        try {
+            PluginDataMigrator.removeEmptyLegacyDirectory(legacyDataDirectory, currentDataDirectory);
+        }
+        catch (IOException exception) {
+            logger.log(Level.WARNING, "Unable to remove the empty legacy CDuels data folder.", exception);
+        }
         this.arenaRegionSnapshotService = new ArenaRegionSnapshotService(this);
         this.arenaRegionSnapshotService.recoverPendingSnapshots();
         this.messageService = new MessageService(this);
