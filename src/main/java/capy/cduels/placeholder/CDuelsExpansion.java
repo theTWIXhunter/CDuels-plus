@@ -130,7 +130,11 @@ extends PlaceholderExpansion {
         if (player == null || this.plugin.duels().getSession(player.getUniqueId()) == null) {
             return "";
         }
-        UUID opponentId = this.plugin.duels().getSession(player.getUniqueId()).other(player.getUniqueId());
+        var session = this.plugin.duels().getSession(player.getUniqueId());
+        UUID opponentId = session.other(player.getUniqueId());
+        if (session.isTestingPlayer(opponentId)) {
+            return "TESTING";
+        }
         Player opponent = opponentId == null ? null : this.plugin.getServer().getPlayer(opponentId);
         return opponent == null ? "" : opponent.getName();
     }

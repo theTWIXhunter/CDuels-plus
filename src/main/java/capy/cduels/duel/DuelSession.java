@@ -20,12 +20,17 @@ public class DuelSession {
     private final Set<ArenaBlockPosition> originalArenaBlocks;
     private final PlayerStateSnapshot firstSnapshot;
     private final PlayerStateSnapshot secondSnapshot;
+    private final boolean testDuel;
     private boolean countdownActive;
     private boolean combatStarted;
     private final Map<UUID, Double> damageDealt = new HashMap<UUID, Double>();
     private final Map<UUID, Double> damageTaken = new HashMap<UUID, Double>();
 
     public DuelSession(UUID firstPlayer, UUID secondPlayer, String kitName, Arena arena, PlayerStateSnapshot firstSnapshot, PlayerStateSnapshot secondSnapshot, Set<ArenaBlockPosition> originalArenaBlocks) {
+        this(firstPlayer, secondPlayer, kitName, arena, firstSnapshot, secondSnapshot, originalArenaBlocks, false);
+    }
+
+    public DuelSession(UUID firstPlayer, UUID secondPlayer, String kitName, Arena arena, PlayerStateSnapshot firstSnapshot, PlayerStateSnapshot secondSnapshot, Set<ArenaBlockPosition> originalArenaBlocks, boolean testDuel) {
         this.firstPlayer = firstPlayer;
         this.secondPlayer = secondPlayer;
         this.kitName = kitName;
@@ -33,6 +38,7 @@ public class DuelSession {
         this.originalArenaBlocks = Set.copyOf(originalArenaBlocks);
         this.firstSnapshot = firstSnapshot;
         this.secondSnapshot = secondSnapshot;
+        this.testDuel = testDuel;
     }
 
     public UUID getFirstPlayer() {
@@ -49,6 +55,14 @@ public class DuelSession {
 
     public Arena getArena() {
         return this.arena;
+    }
+
+    public boolean isTestDuel() {
+        return this.testDuel;
+    }
+
+    public boolean isTestingPlayer(UUID playerId) {
+        return this.testDuel && this.secondPlayer.equals(playerId);
     }
 
     public boolean isCountdownActive() {

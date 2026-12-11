@@ -210,6 +210,14 @@ implements TabExecutor {
                 this.duelManager.testCommandHooks(player, phase, arenaName);
                 break;
             }
+            case "testduel": {
+                if (args.length < 2) {
+                    this.messages.send((CommandSender)player, "usage-dueladmin", new String[0]);
+                    return true;
+                }
+                this.duelManager.startTestMatch(player, args[1], args.length >= 3 ? args[2] : null);
+                break;
+            }
             default: {
                 this.messages.send((CommandSender)player, "unknown-command", new String[0]);
             }
@@ -220,7 +228,7 @@ implements TabExecutor {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             String input = args[0].toLowerCase();
-            return List.of("create", "list", "edit", "remove", "disable", "enable", "kitcreate", "kitedit", "kitremove", "reload", "settings", "forceend", "testhooks").stream().filter(value -> value.startsWith(input)).toList();
+            return List.of("create", "list", "edit", "remove", "disable", "enable", "kitcreate", "kitedit", "kitremove", "reload", "settings", "forceend", "testhooks", "testduel").stream().filter(value -> value.startsWith(input)).toList();
         }
         if (args.length == 2 && ("edit".equalsIgnoreCase(args[0]) || "remove".equalsIgnoreCase(args[0])
             || "disable".equalsIgnoreCase(args[0]) || "enable".equalsIgnoreCase(args[0]))) {
@@ -230,6 +238,14 @@ implements TabExecutor {
         if (args.length == 2 && ("kitedit".equalsIgnoreCase(args[0]) || "kitremove".equalsIgnoreCase(args[0]))) {
             String input = args[1].toLowerCase();
             return this.kitManager.getKitNames().stream().filter(value -> value.toLowerCase().startsWith(input)).toList();
+        }
+        if (args.length == 2 && "testduel".equalsIgnoreCase(args[0])) {
+            String input = args[1].toLowerCase();
+            return this.kitManager.getKitNames().stream().filter(value -> value.toLowerCase().startsWith(input)).toList();
+        }
+        if (args.length == 3 && "testduel".equalsIgnoreCase(args[0])) {
+            String input = args[2].toLowerCase();
+            return this.arenaManager.getArenaNames().stream().filter(value -> value.toLowerCase().startsWith(input)).toList();
         }
         if (args.length == 3 && "edit".equalsIgnoreCase(args[0])) {
             return List.of("playerspawn", "corner");
