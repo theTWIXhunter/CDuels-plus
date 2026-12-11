@@ -216,6 +216,31 @@ public class DuelManager {
     }
 
     public void openKitSelection(Player challenger, Player target, int page) {
+        this.openKitSelection(challenger, target.getUniqueId(), page, false);
+    }
+
+    public void openTestDuelSelection(Player challenger) {
+        this.openTestDuelSelection(challenger, 0);
+    }
+
+    public void openTestDuelSelection(Player challenger, int page) {
+        List<String> kitNames = this.kitManager.getKitNames();
+        if (kitNames.isEmpty()) {
+            this.messages.send((CommandSender)challenger, "no-kits", new String[0]);
+            return;
+        }
+        if (this.isInDuel(challenger.getUniqueId())) {
+            this.messages.send((CommandSender)challenger, "duel-in-progress", new String[0]);
+            return;
+        }
+        if (!this.hasAvailableArena(challenger)) {
+            this.messages.send((CommandSender)challenger, "no-free-arenas", new String[0]);
+            return;
+        }
+        this.openKitSelection(challenger, challenger.getUniqueId(), page, true);
+    }
+
+    private void openKitSelection(Player challenger, UUID targetId, int page, boolean testDuel) {
         List<String> kitNames = this.kitManager.getKitNames();
         if (kitNames.isEmpty()) {
             this.messages.send((CommandSender)challenger, "no-kits", new String[0]);
@@ -229,7 +254,7 @@ public class DuelManager {
         int usableSlots = Math.min(size, 45);
         int totalPages = Math.max(1, (int)Math.ceil((double)kitNames.size() / (double)usableSlots));
         int safePage = Math.max(0, Math.min(page, totalPages - 1));
-        Inventory inventory = Bukkit.createInventory((InventoryHolder)new KitSelectionHolder(target.getUniqueId(), safePage), (int)size, (String)this.menus.colored("menus.kit-selection.title", "&8Select Kit", new String[0]));
+        Inventory inventory = Bukkit.createInventory((InventoryHolder)new KitSelectionHolder(targetId, safePage, testDuel), (int)size, (String)this.menus.colored("menus.kit-selection.title", "&8Select Kit", new String[0]));
         KitSelectionHolder holder = (KitSelectionHolder)inventory.getHolder();
         if (holder != null) {
             holder.setInventory(inventory);
@@ -255,6 +280,32 @@ public class DuelManager {
 
     public void chooseKit(Player challenger, UUID targetId, String kitName) {
         this.createChallenge(challenger, targetId, kitName, null, false);
+    }
+
+    public void chooseTestDuelKit(Player challenger, String kitName) {
+        if (this.isInDuel(challenger.getUniqueId())) {
+            this.messages.send((CommandSender)challenger, "duel-in-progress", new String[0]);
+            return;
+        }
+        if (this.kitManager.getKit(kitName) == null) {
+            this.messages.send((CommandSender)challenger, "kit-not-found", new String[0]);
+            return;
+        }
+        boolean canUseDisabledArenas = this.hasDuelAdminAccess(challenger);
+        List<Arena> availableArenas = this.freeArenas(canUseDisabledArenas);
+        if (availableArenas.isEmpty()) {
+            this.messages.send((CommandSender)challenger, "no-free-arenas", new String[0]);
+            return;
+        }
+        boolean disabledArenaAvailable = availableArenas.stream().anyMatch(Arena::isDisabled);
+        boolean adminNeedsDisabledSelection = canUseDisabledArenas && this.freeArenas().isEmpty() && disabledArenaAvailable;
+        if ((this.plugin.getConfig().getBoolean("duel.arena-selection-menu-enabled", true)
+                && (availableArenas.size() > 1 || disabledArenaAvailable))
+            || adminNeedsDisabledSelection) {
+            this.openArenaSelection(challenger, challenger.getUniqueId(), kitName, 0, true);
+            return;
+        }
+        this.startTestMatch(challenger, kitName, null);
     }
 
     private void createChallenge(Player challenger, UUID targetId, String kitName, String arenaName, boolean arenaChosen) {
@@ -322,10 +373,18 @@ public class DuelManager {
         request.setExpirationTask(task);
         String arenaLabel = arenaName == null ? "random" : arenaName;
         this.messages.send((CommandSender)challenger, "challenge-sent", "%player%", target.getName(), "%kit%", kitName, "%arena%", arenaLabel);
-        this.messages.send((CommandSender)target, "challenge-received", "%player%", challenger.getName(), "%kit%", kitName, "%arena%", arenaLabel);
+        this.messages.sendClickable(target, "challenge-received", "%player%", challenger.getName(), "%kit%", kitName, "%arena%", arenaLabel);
     }
 
     public void openArenaSelection(Player challenger, UUID targetId, String kitName, int page) {
+        this.openArenaSelection(challenger, targetId, kitName, page, false);
+    }
+
+    public void openArenaSelectionForTestDuel(Player challenger, String kitName, int page) {
+        this.openArenaSelection(challenger, challenger.getUniqueId(), kitName, page, true);
+    }
+
+    private void openArenaSelection(Player challenger, UUID targetId, String kitName, int page, boolean testDuel) {
         List<Arena> arenas = this.freeArenas(this.hasDuelAdminAccess(challenger));
         if (arenas.isEmpty()) {
             this.messages.send((CommandSender)challenger, "no-free-arenas", new String[0]);
@@ -339,7 +398,7 @@ public class DuelManager {
         int usableSlots = Math.max(1, Math.min(size - 9, 45));
         int totalPages = Math.max(1, (int)Math.ceil((double)arenas.size() / (double)usableSlots));
         int safePage = Math.max(0, Math.min(page, totalPages - 1));
-        Inventory inventory = Bukkit.createInventory((InventoryHolder)new ArenaSelectionHolder(targetId, kitName, safePage), size,
+        Inventory inventory = Bukkit.createInventory((InventoryHolder)new ArenaSelectionHolder(targetId, kitName, safePage, testDuel), size,
             this.menus.colored("menus.arena-selection.title", "&8Select Arena", new String[0]));
         ArenaSelectionHolder holder = (ArenaSelectionHolder)inventory.getHolder();
         if (holder != null) {
@@ -387,6 +446,14 @@ public class DuelManager {
 
     public void chooseArenaForChallenge(Player challenger, UUID targetId, String kitName, String arenaName) {
         this.createChallenge(challenger, targetId, kitName, arenaName, true);
+    }
+
+    public void chooseArenaForTestDuel(Player challenger, String kitName, String arenaName) {
+        if (this.isInDuel(challenger.getUniqueId())) {
+            this.messages.send((CommandSender)challenger, "duel-in-progress", new String[0]);
+            return;
+        }
+        this.startTestMatch(challenger, kitName, arenaName);
     }
 
     public void acceptRequest(Player target) {
@@ -1585,7 +1652,7 @@ public class DuelManager {
         int timeoutSeconds = Math.max(1, this.plugin.getConfig().getInt("duel.request-timeout-seconds", 60));
         request.setExpirationTask(Bukkit.getScheduler().runTaskLater((Plugin)this.plugin, () -> this.expireRequest(opponent.getUniqueId()), (long)timeoutSeconds * 20L));
         this.messages.send((CommandSender)player, "rematch-sent", "%player%", opponent.getName(), "%kit%", offer.kitName(), "%arena%", "random");
-        this.messages.send((CommandSender)opponent, "challenge-received", "%player%", player.getName(), "%kit%", offer.kitName(), "%arena%", "random");
+        this.messages.sendClickable(opponent, "challenge-received", "%player%", player.getName(), "%kit%", offer.kitName(), "%arena%", "random");
         return true;
     }
 

@@ -110,6 +110,14 @@ public class Arena {
             && z <= Math.max(this.regionCornerOne.getBlockZ(), this.regionCornerTwo.getBlockZ());
     }
 
+    public boolean isBelowRegion(Location location) {
+        return this.hasRegion()
+            && location != null
+            && location.getWorld() != null
+            && this.regionCornerOne.getWorld().getUID().equals(location.getWorld().getUID())
+            && location.getBlockY() < Math.min(this.regionCornerOne.getBlockY(), this.regionCornerTwo.getBlockY());
+    }
+
     public void setRegionRestoreEnabled(boolean restoreRegion) {
         this.restoreRegion = restoreRegion && this.hasRegion();
     }

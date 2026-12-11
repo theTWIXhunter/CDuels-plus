@@ -6,11 +6,17 @@ public class ArenaSelectionHolder extends BaseMenuHolder {
     private final UUID targetId;
     private final String kitName;
     private final int page;
+    private final boolean testDuel;
 
     public ArenaSelectionHolder(UUID targetId, String kitName, int page) {
+        this(targetId, kitName, page, false);
+    }
+
+    public ArenaSelectionHolder(UUID targetId, String kitName, int page, boolean testDuel) {
         this.targetId = targetId;
         this.kitName = kitName;
         this.page = page;
+        this.testDuel = testDuel;
     }
 
     public UUID getTargetId() {
@@ -23,5 +29,9 @@ public class ArenaSelectionHolder extends BaseMenuHolder {
 
     public int getPage() {
         return this.page;
+    }
+
+    public boolean isTestDuel() {
+        return this.testDuel;
     }
 }

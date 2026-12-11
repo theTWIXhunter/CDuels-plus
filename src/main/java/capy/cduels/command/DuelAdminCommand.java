@@ -211,11 +211,11 @@ implements TabExecutor {
                 break;
             }
             case "testduel": {
-                if (args.length < 2) {
+                if (args.length != 1) {
                     this.messages.send((CommandSender)player, "usage-dueladmin", new String[0]);
                     return true;
                 }
-                this.duelManager.startTestMatch(player, args[1], args.length >= 3 ? args[2] : null);
+                this.duelManager.openTestDuelSelection(player);
                 break;
             }
             default: {
@@ -238,14 +238,6 @@ implements TabExecutor {
         if (args.length == 2 && ("kitedit".equalsIgnoreCase(args[0]) || "kitremove".equalsIgnoreCase(args[0]))) {
             String input = args[1].toLowerCase();
             return this.kitManager.getKitNames().stream().filter(value -> value.toLowerCase().startsWith(input)).toList();
-        }
-        if (args.length == 2 && "testduel".equalsIgnoreCase(args[0])) {
-            String input = args[1].toLowerCase();
-            return this.kitManager.getKitNames().stream().filter(value -> value.toLowerCase().startsWith(input)).toList();
-        }
-        if (args.length == 3 && "testduel".equalsIgnoreCase(args[0])) {
-            String input = args[2].toLowerCase();
-            return this.arenaManager.getArenaNames().stream().filter(value -> value.toLowerCase().startsWith(input)).toList();
         }
         if (args.length == 3 && "edit".equalsIgnoreCase(args[0])) {
             return List.of("playerspawn", "corner");
