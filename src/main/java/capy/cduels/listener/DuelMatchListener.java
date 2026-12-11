@@ -99,6 +99,10 @@ implements Listener {
         }
         if (fromInside) {
             if (this.plugin.getConfig().getBoolean("duel.prevent-walking-out", true)) {
+                if (arena.isBelowRegion(to)) {
+                    this.applyWalkOutAction(player, session, event);
+                    return;
+                }
                 event.setCancelled(true);
                 return;
             }

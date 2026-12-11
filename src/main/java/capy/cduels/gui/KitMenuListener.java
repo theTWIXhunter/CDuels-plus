@@ -71,15 +71,19 @@ implements Listener {
             int nextSlot = this.duelManager.kitSelectionNextSlot(inventory.getSize());
             int cancelSlot = this.duelManager.kitSelectionCancelSlot(inventory.getSize());
             if (event.getRawSlot() == previousSlot && holder.getPage() > 0) {
-                Player target = Bukkit.getPlayer((UUID)holder.getTargetId());
-                if (target != null) {
+                if (holder.isTestDuel()) {
+                    this.duelManager.openTestDuelSelection(player, holder.getPage() - 1);
+                } else if (Bukkit.getPlayer((UUID)holder.getTargetId()) != null) {
+                    Player target = Bukkit.getPlayer((UUID)holder.getTargetId());
                     this.duelManager.openKitSelection(player, target, holder.getPage() - 1);
                 }
                 return;
             }
             if (event.getRawSlot() == nextSlot) {
-                Player target = Bukkit.getPlayer((UUID)holder.getTargetId());
-                if (target != null) {
+                if (holder.isTestDuel()) {
+                    this.duelManager.openTestDuelSelection(player, holder.getPage() + 1);
+                } else if (Bukkit.getPlayer((UUID)holder.getTargetId()) != null) {
+                    Player target = Bukkit.getPlayer((UUID)holder.getTargetId());
                     this.duelManager.openKitSelection(player, target, holder.getPage() + 1);
                 }
                 return;
@@ -97,7 +101,11 @@ implements Listener {
                 return;
             }
             player.closeInventory();
-            this.duelManager.chooseKit(player, holder.getTargetId(), kitName);
+            if (holder.isTestDuel()) {
+                this.duelManager.chooseTestDuelKit(player, kitName);
+            } else {
+                this.duelManager.chooseKit(player, holder.getTargetId(), kitName);
+            }
             return;
         }
         if (inventoryHolder instanceof ArenaSelectionHolder) {
@@ -111,11 +119,19 @@ implements Listener {
             int randomSlot = this.duelManager.arenaSelectionRandomSlot(inventory.getSize());
             int cancelSlot = this.duelManager.arenaSelectionCancelSlot(inventory.getSize());
             if (event.getRawSlot() == previousSlot && holder.getPage() > 0) {
-                this.duelManager.openArenaSelection(player, holder.getTargetId(), holder.getKitName(), holder.getPage() - 1);
+                if (holder.isTestDuel()) {
+                    this.duelManager.openArenaSelectionForTestDuel(player, holder.getKitName(), holder.getPage() - 1);
+                } else {
+                    this.duelManager.openArenaSelection(player, holder.getTargetId(), holder.getKitName(), holder.getPage() - 1);
+                }
                 return;
             }
             if (event.getRawSlot() == nextSlot) {
-                this.duelManager.openArenaSelection(player, holder.getTargetId(), holder.getKitName(), holder.getPage() + 1);
+                if (holder.isTestDuel()) {
+                    this.duelManager.openArenaSelectionForTestDuel(player, holder.getKitName(), holder.getPage() + 1);
+                } else {
+                    this.duelManager.openArenaSelection(player, holder.getTargetId(), holder.getKitName(), holder.getPage() + 1);
+                }
                 return;
             }
             if (event.getRawSlot() == cancelSlot) {
@@ -128,13 +144,21 @@ implements Listener {
             }
             if (event.getRawSlot() == randomSlot
                 && clicked.getItemMeta().getPersistentDataContainer().has(this.duelManager.getRandomArenaKey(), PersistentDataType.BYTE)) {
-                this.duelManager.chooseArenaForChallenge(player, holder.getTargetId(), holder.getKitName(), null);
+                if (holder.isTestDuel()) {
+                    this.duelManager.chooseArenaForTestDuel(player, holder.getKitName(), null);
+                } else {
+                    this.duelManager.chooseArenaForChallenge(player, holder.getTargetId(), holder.getKitName(), null);
+                }
                 player.closeInventory();
                 return;
             }
             String arenaName = clicked.getItemMeta().getPersistentDataContainer().get(this.duelManager.getArenaNameKey(), PersistentDataType.STRING);
             if (arenaName != null) {
-                this.duelManager.chooseArenaForChallenge(player, holder.getTargetId(), holder.getKitName(), arenaName);
+                if (holder.isTestDuel()) {
+                    this.duelManager.chooseArenaForTestDuel(player, holder.getKitName(), arenaName);
+                } else {
+                    this.duelManager.chooseArenaForChallenge(player, holder.getTargetId(), holder.getKitName(), arenaName);
+                }
                 player.closeInventory();
             }
             return;

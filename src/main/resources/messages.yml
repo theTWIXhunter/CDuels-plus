@@ -1,6 +1,6 @@
 # Messages for CDuels plugin. Edit these messages to customize the plugin's text output. Use the {prefix} placeholder to include the plugin prefix in messages.
 # General
-prefix: '&8[&bCDuels&8] &7'
+prefix: '&8[&bCDuels+&8] &7'
 no-permission: '{prefix}&cYou do not have permission for that.'
 player-only: '{prefix}&cOnly players can use that.'
 player-not-found: '{prefix}&cThat player is not online.'
@@ -26,7 +26,7 @@ kit-not-found: '{prefix}&cThat kit does not exist.'
 arena-not-found: '{prefix}&cThat arena does not exist.'
 arena-unavailable: '{prefix}&cArena &f%arena% &cis no longer available.'
 challenge-sent: '{prefix}&aDuel request sent to &f%player%&a using kit &f%kit%&a in arena &f%arena%&a.'
-challenge-received: '<dark_gray>[<aqua>CDuels</aqua><dark_gray>]</dark_gray> <yellow>%player%</yellow><gray> challenged you using kit <white>%kit%</white> in arena <white>%arena%</white><gray>.</gray> <click:run_command:/duels viewkit><aqua>[View Kit]</aqua></click> <click:run_command:/duelaccept><green>[Accept]</green></click> <click:run_command:/dueldeny><red>[Deny]</red></click>'
+challenge-received: '<dark_gray>[<aqua>CDuels</aqua><dark_gray>]</dark_gray> <yellow>%player%</yellow><gray> challenged you using kit <white>%kit%</white> in arena <white>%arena%</white><gray>.</gray> <click:run_command:/duels viewkit><gold><bold>[View Kit]</bold></gold></click> <click:run_command:/duelaccept><green><bold>[Accept]</bold></green></click> <click:run_command:/dueldeny><red><bold>[Deny]</bold></red></click>'
 challenge-expired: '{prefix}&cYour duel request expired.'
 challenge-expired-target: '{prefix}&cThat duel request expired.'
 challenge-denied: '{prefix}&c%player% denied your duel request.'
