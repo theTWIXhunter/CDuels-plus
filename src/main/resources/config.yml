@@ -16,7 +16,7 @@
 
 # Update check settings
 compatibility:
-  # Automatic version check against Modrinth project cduels.
+  # Automatic version check against Modrinth project cduels-plus.
   update-check:
     enabled: true
   # PlaceholderAPI expansions are applied automatically if the plugin is installed.
