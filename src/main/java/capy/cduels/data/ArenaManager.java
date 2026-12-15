@@ -51,6 +51,16 @@ public class ArenaManager {
             Arena arena = new Arena(name, arenaSection.getString("world"));
             arena.setSpawnOne(LocationUtil.deserialize(arenaSection.getString("spawn1")));
             arena.setSpawnTwo(LocationUtil.deserialize(arenaSection.getString("spawn2")));
+            ConfigurationSection spawns = arenaSection.getConfigurationSection("spawns");
+            if (spawns != null) {
+                for (String spawnKey : spawns.getKeys(false)) {
+                    try {
+                        arena.setPlayerSpawn(Integer.parseInt(spawnKey), LocationUtil.deserialize(spawns.getString(spawnKey)));
+                    } catch (NumberFormatException exception) {
+                        this.plugin.getLogger().warning("Ignoring invalid spawn number '" + spawnKey + "' for arena '" + name + "'.");
+                    }
+                }
+            }
             arena.setRegionCornerOne(LocationUtil.deserialize(arenaSection.getString("corner1")));
             arena.setRegionCornerTwo(LocationUtil.deserialize(arenaSection.getString("corner2")));
             arena.setRegionRestoreEnabled(arenaSection.getBoolean("restore-region", arena.hasRegion()));
@@ -66,6 +76,9 @@ public class ArenaManager {
             configuration.set(path + ".world", (Object)arena.getWorldName());
             configuration.set(path + ".spawn1", (Object)LocationUtil.serialize(arena.getSpawnOne()));
             configuration.set(path + ".spawn2", (Object)LocationUtil.serialize(arena.getSpawnTwo()));
+            for (int spawnNumber = 1; spawnNumber <= arena.getPlayerSpawnCount(); spawnNumber++) {
+                configuration.set(path + ".spawns." + spawnNumber, LocationUtil.serialize(arena.getPlayerSpawn(spawnNumber)));
+            }
             configuration.set(path + ".corner1", (Object)LocationUtil.serialize(arena.getRegionCornerOne()));
             configuration.set(path + ".corner2", (Object)LocationUtil.serialize(arena.getRegionCornerTwo()));
             configuration.set(path + ".restore-region", arena.isRegionRestoreEnabled());
@@ -121,18 +134,33 @@ public class ArenaManager {
         return names;
     }
 
-    public void updateSpawn(String arenaName, int spawnNumber, Location location) {
+    public boolean updateSpawn(String arenaName, int spawnNumber, Location location) {
         Arena arena = this.getArena(arenaName);
-        if (arena == null) {
-            return;
+        int maximumPlayers = Math.max(2, this.plugin.getConfig().getInt("duel.max-players", 16));
+        if (arena == null || location == null || location.getWorld() == null
+            || spawnNumber < 1 || spawnNumber > maximumPlayers
+            || spawnNumber > arena.getPlayerSpawnCount() + 1
+            || spawnNumber > 1 && arena.getPlayerSpawn(spawnNumber - 1) == null) {
+            return false;
         }
-        arena.setWorldName(location.getWorld().getName());
-        if (spawnNumber == 1) {
-            arena.setSpawnOne(location.clone());
-        } else {
-            arena.setSpawnTwo(location.clone());
+        String worldName = location.getWorld().getName();
+        if (arena.getWorldName() != null && !arena.getWorldName().equalsIgnoreCase(worldName)) {
+            return false;
         }
+        for (int existingNumber = 1; existingNumber <= arena.getPlayerSpawnCount(); existingNumber++) {
+            if (existingNumber == spawnNumber) {
+                continue;
+            }
+            Location existingSpawn = arena.getPlayerSpawn(existingNumber);
+            if (existingSpawn != null && existingSpawn.getWorld() != null
+                && !existingSpawn.getWorld().getUID().equals(location.getWorld().getUID())) {
+                return false;
+            }
+        }
+        arena.setWorldName(worldName);
+        arena.setPlayerSpawn(spawnNumber, location);
         this.save();
+        return true;
     }
 
     public boolean updateRegionCorner(String arenaName, int cornerNumber, Location location) {

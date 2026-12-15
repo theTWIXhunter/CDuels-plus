@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.ToDoubleFunction;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 import org.bukkit.configuration.ConfigurationSection;
@@ -111,6 +112,50 @@ public class DuelStatsService {
             this.persistStatsRow(winnerStats);
             this.persistStatsRow(loserStats);
             this.persistHistoryRow(entry);
+            this.pruneMysqlHistory(maxHistory);
+            return;
+        }
+        this.saveToYaml();
+    }
+
+    public synchronized void recordFreeForAll(UUID winnerId, List<UUID> loserIds, String kit, String arena,
+        String reason, ToDoubleFunction<UUID> damageDealt, ToDoubleFunction<UUID> damageTaken) {
+        if (winnerId == null || loserIds == null || loserIds.isEmpty()) {
+            return;
+        }
+        PlayerDuelStats winnerStats = this.stats(winnerId);
+        winnerStats.addWin(damageDealt.applyAsDouble(winnerId), damageTaken.applyAsDouble(winnerId));
+        List<DuelHistoryEntry> entries = new ArrayList<>();
+        for (UUID loserId : loserIds) {
+            if (loserId == null || loserId.equals(winnerId)) {
+                continue;
+            }
+            PlayerDuelStats loserStats = this.stats(loserId);
+            loserStats.addLoss(damageDealt.applyAsDouble(loserId), damageTaken.applyAsDouble(loserId));
+            if (this.plugin.getConfig().getBoolean("duel.elo.enabled", true)) {
+                this.applyElo(winnerStats, loserStats);
+            }
+            entries.add(new DuelHistoryEntry(
+                System.currentTimeMillis(), winnerId, loserId, this.safe(kit), this.safe(arena),
+                this.safe(reason), Math.max(0.0, damageDealt.applyAsDouble(winnerId)),
+                Math.max(0.0, damageDealt.applyAsDouble(loserId))
+            ));
+        }
+        this.history.addAll(0, entries);
+        int maxHistory = Math.max(20, this.plugin.getConfig().getInt("duel.history-max-records", 500));
+        while (this.history.size() > maxHistory) {
+            this.history.remove(this.history.size() - 1);
+        }
+        if (this.mysqlConnection != null) {
+            this.persistStatsRow(winnerStats);
+            for (UUID loserId : loserIds) {
+                if (loserId != null && !loserId.equals(winnerId)) {
+                    this.persistStatsRow(this.stats(loserId));
+                }
+            }
+            for (DuelHistoryEntry entry : entries) {
+                this.persistHistoryRow(entry);
+            }
             this.pruneMysqlHistory(maxHistory);
             return;
         }

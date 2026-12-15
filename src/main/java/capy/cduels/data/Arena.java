@@ -7,12 +7,14 @@
 package capy.cduels.data;
 
 import org.bukkit.Location;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public class Arena {
     private final String name;
     private String worldName;
-    private Location spawnOne;
-    private Location spawnTwo;
+    private final List<Location> playerSpawns = new ArrayList<>();
     private Location regionCornerOne;
     private Location regionCornerTwo;
     private boolean restoreRegion;
@@ -36,19 +38,46 @@ public class Arena {
     }
 
     public Location getSpawnOne() {
-        return this.spawnOne;
+        return this.getPlayerSpawn(1);
     }
 
     public void setSpawnOne(Location spawnOne) {
-        this.spawnOne = spawnOne;
+        this.setPlayerSpawn(1, spawnOne);
     }
 
     public Location getSpawnTwo() {
-        return this.spawnTwo;
+        return this.getPlayerSpawn(2);
     }
 
     public void setSpawnTwo(Location spawnTwo) {
-        this.spawnTwo = spawnTwo;
+        this.setPlayerSpawn(2, spawnTwo);
+    }
+
+    public Location getPlayerSpawn(int number) {
+        return number < 1 || number > this.playerSpawns.size() ? null : this.playerSpawns.get(number - 1);
+    }
+
+    public void setPlayerSpawn(int number, Location spawn) {
+        if (number < 1) {
+            return;
+        }
+        while (this.playerSpawns.size() < number) {
+            this.playerSpawns.add(null);
+        }
+        this.playerSpawns.set(number - 1, spawn == null ? null : spawn.clone());
+    }
+
+    public int getPlayerSpawnCount() {
+        int count = 0;
+        while (count < this.playerSpawns.size() && this.playerSpawns.get(count) != null
+            && this.playerSpawns.get(count).getWorld() != null) {
+            count++;
+        }
+        return count;
+    }
+
+    public List<Location> getPlayerSpawns() {
+        return Collections.unmodifiableList(new ArrayList<>(this.playerSpawns.subList(0, this.getPlayerSpawnCount())));
     }
 
     public Location getRegionCornerOne() {
@@ -123,7 +152,26 @@ public class Arena {
     }
 
     public boolean isReady() {
-        return this.spawnOne != null && this.spawnTwo != null && this.spawnOne.getWorld() != null && this.spawnTwo.getWorld() != null;
+        return this.isReadyForPlayers(2);
+    }
+
+    public boolean isReadyForPlayers(int playerCount) {
+        if (playerCount < 2 || this.getPlayerSpawnCount() < playerCount) {
+            return false;
+        }
+        Location firstSpawn = this.getPlayerSpawn(1);
+        if (firstSpawn == null || firstSpawn.getWorld() == null
+            || this.worldName != null && !this.worldName.equalsIgnoreCase(firstSpawn.getWorld().getName())) {
+            return false;
+        }
+        for (int number = 2; number <= playerCount; number++) {
+            Location spawn = this.getPlayerSpawn(number);
+            if (spawn == null || spawn.getWorld() == null
+                || !firstSpawn.getWorld().getUID().equals(spawn.getWorld().getUID())) {
+                return false;
+            }
+        }
+        return true;
     }
 }
 

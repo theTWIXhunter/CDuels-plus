@@ -22,7 +22,7 @@ public class CDuelsExpansion
 extends PlaceholderExpansion {
     private final CDuels plugin;
     private static final String AUTHOR = "capybara_man69";
-    private static final String VERSION = "1.2.0-beta";
+    private static final String VERSION = "1.3.0";
     private static final Pattern TOP_PLACEHOLDER = Pattern.compile("^top_(\\d+)_(name|wins|won|lost|losses|rate)$");
 
     public CDuelsExpansion(CDuels plugin) {
@@ -120,10 +120,7 @@ extends PlaceholderExpansion {
         if (this.plugin.duels().getSession(player.getUniqueId()) != null) {
             return this.plugin.duels().getSession(player.getUniqueId()).getKitName();
         }
-        if (this.plugin.duels().getRequest(player.getUniqueId()) != null) {
-            return this.plugin.duels().getRequest(player.getUniqueId()).getKitName();
-        }
-        return "";
+        return this.plugin.duels().getPendingKitName(player.getUniqueId());
     }
 
     private String opponentName(Player player) {
@@ -156,10 +153,10 @@ extends PlaceholderExpansion {
     }
 
     private String pendingKit(Player player) {
-        if (player == null || this.plugin.duels().getRequest(player.getUniqueId()) == null) {
+        if (player == null) {
             return "";
         }
-        return this.plugin.duels().getRequest(player.getUniqueId()).getKitName();
+        return this.plugin.duels().getPendingKitName(player.getUniqueId());
     }
 
     private PlayerDuelStats playerStats(Player player) {

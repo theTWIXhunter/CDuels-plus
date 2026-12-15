@@ -40,6 +40,7 @@ import capy.cduels.data.MessageService;
 import capy.cduels.data.PlayerStateSnapshot;
 import capy.cduels.data.WorldGuardSupport;
 import capy.cduels.duel.DuelRequest;
+import capy.cduels.duel.DuelLobby;
 import capy.cduels.duel.DuelSession;
 import capy.cduels.duel.RematchOffer;
 import capy.cduels.duel.SpectateSession;
@@ -47,6 +48,7 @@ import capy.cduels.event.DuelEndEvent;
 import capy.cduels.event.DuelStartEvent;
 import capy.cduels.gui.ArenaSelectionHolder;
 import capy.cduels.gui.KitSelectionHolder;
+import capy.cduels.gui.DuelLobbyHolder;
 import capy.cduels.gui.KitViewerHolder;
 import capy.cduels.gui.OverviewMenuHolder;
 import capy.cduels.gui.SettingsMenuHolder;
@@ -79,6 +81,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Firework;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.inventory.Inventory;
@@ -86,6 +89,7 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -106,6 +110,9 @@ public class DuelManager {
     private int arenaSelectionIndex;
     private final Map<UUID, DuelRequest> requestsByTarget = new LinkedHashMap<UUID, DuelRequest>();
     private final Map<UUID, DuelRequest> requestsByRequester = new LinkedHashMap<UUID, DuelRequest>();
+    private final Map<UUID, DuelLobby> duelLobbies = new LinkedHashMap<>();
+    private final Map<UUID, DuelLobby> lobbiesByHost = new HashMap<>();
+    private final Map<UUID, DuelLobby> lobbiesByInvitee = new HashMap<>();
     private final Map<UUID, DuelSession> sessionsByPlayer = new LinkedHashMap<UUID, DuelSession>();
     private final Map<UUID, SpectateSession> spectatingPlayers = new LinkedHashMap<UUID, SpectateSession>();
     private final Map<UUID, SettingInputTarget> pendingSettingInputs = new HashMap<UUID, SettingInputTarget>();
@@ -134,23 +141,27 @@ public class DuelManager {
             if (task == null) continue;
             task.cancel();
         }
+        for (DuelLobby lobby : this.duelLobbies.values()) {
+            if (lobby.getExpirationTask() != null) {
+                lobby.getExpirationTask().cancel();
+            }
+        }
         this.requestsByTarget.clear();
         this.requestsByRequester.clear();
+        this.duelLobbies.clear();
+        this.lobbiesByHost.clear();
+        this.lobbiesByInvitee.clear();
         boolean restoreOnEnd = this.plugin.getConfig().getBoolean("duel.restore-inventory-on-end", true);
         LinkedHashSet<DuelSession> activeSessions = new LinkedHashSet<DuelSession>(this.sessionsByPlayer.values());
         for (DuelSession session : activeSessions) {
-            Player first = Bukkit.getPlayer((UUID)session.getFirstPlayer());
-            Player second = Bukkit.getPlayer((UUID)session.getSecondPlayer());
-            if (first != null && first.isOnline()) {
-                first.setInvulnerable(false);
-                if (restoreOnEnd) {
-                    session.getFirstSnapshot().restore(first);
-                }
-            }
-            if (second != null && second.isOnline()) {
-                second.setInvulnerable(false);
-                if (restoreOnEnd) {
-                    session.getSecondSnapshot().restore(second);
+            for (UUID participantId : session.getPlayers()) {
+                Player participant = Bukkit.getPlayer(participantId);
+                if (participant != null && participant.isOnline()) {
+                    participant.setInvulnerable(false);
+                    PlayerStateSnapshot snapshot = session.getSnapshot(participantId);
+                    if (restoreOnEnd && snapshot != null) {
+                        snapshot.restore(participant);
+                    }
                 }
             }
             this.regionSnapshots.restore(session.getArena());
@@ -198,6 +209,15 @@ public class DuelManager {
         return this.requestsByRequester.get(requesterId);
     }
 
+    public String getPendingKitName(UUID playerId) {
+        DuelRequest request = this.requestsByTarget.get(playerId);
+        if (request != null) {
+            return request.getKitName();
+        }
+        DuelLobby lobby = this.lobbiesByInvitee.get(playerId);
+        return lobby == null ? "" : lobby.getKitName();
+    }
+
     public void openKitSelection(Player challenger, Player target) {
         List<String> kitNames = this.kitManager.getKitNames();
         if (kitNames.isEmpty()) {
@@ -216,7 +236,56 @@ public class DuelManager {
     }
 
     public void openKitSelection(Player challenger, Player target, int page) {
-        this.openKitSelection(challenger, target.getUniqueId(), page, false);
+        this.openKitSelection(challenger, List.of(target.getUniqueId()), page, false, false);
+    }
+
+    public void openGroupKitSelection(Player challenger, List<Player> targets) {
+        this.openGroupKitSelection(challenger, targets, 0);
+    }
+
+    public void openGroupKitSelection(Player challenger, List<Player> targets, int page) {
+        int maxPlayers = Math.max(2, this.plugin.getConfig().getInt("duel.max-players", 16));
+        if (targets.isEmpty() || targets.size() + 1 > maxPlayers) {
+            this.messages.send((CommandSender)challenger, "duel-player-limit", "%max%", String.valueOf(maxPlayers));
+            return;
+        }
+        if (this.isInDuel(challenger.getUniqueId()) || this.lobbiesByHost.containsKey(challenger.getUniqueId())) {
+            this.messages.send((CommandSender)challenger, "duel-in-progress", new String[0]);
+            return;
+        }
+        if (!this.canSendChallenges(challenger)) {
+            this.messages.send((CommandSender)challenger, "duel-requests-disabled-self", new String[0]);
+            return;
+        }
+        if (this.isOnCooldown(challenger.getUniqueId())) {
+            this.messages.send((CommandSender)challenger, "duel-cooldown-active", "%seconds%", String.valueOf(this.cooldownSecondsRemaining(challenger.getUniqueId())));
+            return;
+        }
+        Set<UUID> uniqueTargets = new LinkedHashSet<>();
+        for (Player target : targets) {
+            if (target != null && target.getUniqueId().equals(challenger.getUniqueId())) {
+                this.messages.send((CommandSender)challenger, "self-duel", new String[0]);
+                return;
+            }
+            if (target == null || !target.isOnline() || !uniqueTargets.add(target.getUniqueId())) {
+                this.messages.send((CommandSender)challenger, "duel-invalid-target-list", new String[0]);
+                return;
+            }
+            if (this.isInDuel(target.getUniqueId()) || this.lobbiesByInvitee.containsKey(target.getUniqueId())
+                || this.requestsByTarget.containsKey(target.getUniqueId())
+                || !this.canReceiveChallenges(target)
+                || this.isIgnored(challenger.getUniqueId(), target.getUniqueId())
+                || this.isIgnoring(challenger.getUniqueId(), target.getUniqueId())) {
+                this.messages.send((CommandSender)challenger, "duel-target-unavailable", "%player%", target.getName());
+                return;
+            }
+        }
+        int playerCount = targets.size() + 1;
+        if (this.freeArenas(this.hasDuelAdminAccess(challenger), playerCount).isEmpty()) {
+            this.messages.send((CommandSender)challenger, "duel-no-arena-capacity", "%players%", String.valueOf(playerCount));
+            return;
+        }
+        this.openKitSelection(challenger, targets.stream().map(Player::getUniqueId).toList(), page, false, true);
     }
 
     public void openTestDuelSelection(Player challenger) {
@@ -237,16 +306,21 @@ public class DuelManager {
             this.messages.send((CommandSender)challenger, "no-free-arenas", new String[0]);
             return;
         }
-        this.openKitSelection(challenger, challenger.getUniqueId(), page, true);
+        this.openKitSelection(challenger, List.of(challenger.getUniqueId()), page, true, false);
     }
 
     private void openKitSelection(Player challenger, UUID targetId, int page, boolean testDuel) {
+        this.openKitSelection(challenger, List.of(targetId), page, testDuel, false);
+    }
+
+    private void openKitSelection(Player challenger, List<UUID> targetIds, int page, boolean testDuel, boolean groupChallenge) {
         List<String> kitNames = this.kitManager.getKitNames();
         if (kitNames.isEmpty()) {
             this.messages.send((CommandSender)challenger, "no-kits", new String[0]);
             return;
         }
-        if (!this.hasAvailableArena(challenger)) {
+        int requiredPlayers = groupChallenge ? targetIds.size() + 1 : 2;
+        if (this.freeArenas(this.hasDuelAdminAccess(challenger), requiredPlayers).isEmpty()) {
             this.messages.send((CommandSender)challenger, "no-free-arenas", new String[0]);
             return;
         }
@@ -254,7 +328,10 @@ public class DuelManager {
         int usableSlots = Math.min(size, 45);
         int totalPages = Math.max(1, (int)Math.ceil((double)kitNames.size() / (double)usableSlots));
         int safePage = Math.max(0, Math.min(page, totalPages - 1));
-        Inventory inventory = Bukkit.createInventory((InventoryHolder)new KitSelectionHolder(targetId, safePage, testDuel), (int)size, (String)this.menus.colored("menus.kit-selection.title", "&8Select Kit", new String[0]));
+        KitSelectionHolder selectionHolder = groupChallenge
+            ? new KitSelectionHolder(targetIds, safePage, true)
+            : new KitSelectionHolder(targetIds.get(0), safePage, testDuel);
+        Inventory inventory = Bukkit.createInventory((InventoryHolder)selectionHolder, (int)size, (String)this.menus.colored("menus.kit-selection.title", "&8Select Kit", new String[0]));
         KitSelectionHolder holder = (KitSelectionHolder)inventory.getHolder();
         if (holder != null) {
             holder.setInventory(inventory);
@@ -280,6 +357,30 @@ public class DuelManager {
 
     public void chooseKit(Player challenger, UUID targetId, String kitName) {
         this.createChallenge(challenger, targetId, kitName, null, false);
+    }
+
+    public void chooseGroupKit(Player challenger, List<UUID> targetIds, String kitName) {
+        int playerCount = targetIds.size() + 1;
+        if (this.kitManager.getKit(kitName) == null) {
+            this.messages.send((CommandSender)challenger, "kit-not-found", new String[0]);
+            return;
+        }
+        List<Arena> arenas = this.freeArenas(this.hasDuelAdminAccess(challenger), playerCount);
+        if (arenas.isEmpty()) {
+            this.messages.send((CommandSender)challenger, "duel-no-arena-capacity", "%players%", String.valueOf(playerCount));
+            return;
+        }
+        boolean disabledArenaAvailable = arenas.stream().anyMatch(Arena::isDisabled);
+        boolean adminNeedsDisabledSelection = this.hasDuelAdminAccess(challenger)
+            && this.freeArenas(false, playerCount).isEmpty()
+            && disabledArenaAvailable;
+        if ((this.plugin.getConfig().getBoolean("duel.arena-selection-menu-enabled", true)
+                && (arenas.size() > 1 || disabledArenaAvailable))
+            || adminNeedsDisabledSelection) {
+            this.openArenaSelection(challenger, targetIds, kitName, 0, false, true);
+            return;
+        }
+        this.createGroupLobby(challenger, targetIds, kitName, this.chooseArena(arenas));
     }
 
     public void chooseTestDuelKit(Player challenger, String kitName) {
@@ -377,28 +478,44 @@ public class DuelManager {
     }
 
     public void openArenaSelection(Player challenger, UUID targetId, String kitName, int page) {
-        this.openArenaSelection(challenger, targetId, kitName, page, false);
+        this.openArenaSelection(challenger, List.of(targetId), kitName, page, false, false);
     }
 
     public void openArenaSelectionForTestDuel(Player challenger, String kitName, int page) {
-        this.openArenaSelection(challenger, challenger.getUniqueId(), kitName, page, true);
+        this.openArenaSelection(challenger, List.of(challenger.getUniqueId()), kitName, page, true, false);
+    }
+
+    public void openArenaSelectionForGroup(Player challenger, List<UUID> targetIds, String kitName, int page) {
+        this.openArenaSelection(challenger, targetIds, kitName, page, false, true);
     }
 
     private void openArenaSelection(Player challenger, UUID targetId, String kitName, int page, boolean testDuel) {
-        List<Arena> arenas = this.freeArenas(this.hasDuelAdminAccess(challenger));
+        this.openArenaSelection(challenger, List.of(targetId), kitName, page, testDuel, false);
+    }
+
+    private void openArenaSelection(Player challenger, List<UUID> targetIds, String kitName, int page, boolean testDuel, boolean groupChallenge) {
+        int requiredPlayers = groupChallenge ? targetIds.size() + 1 : 2;
+        List<Arena> arenas = this.freeArenas(this.hasDuelAdminAccess(challenger), requiredPlayers);
         if (arenas.isEmpty()) {
             this.messages.send((CommandSender)challenger, "no-free-arenas", new String[0]);
             return;
         }
         if (arenas.size() == 1 && !arenas.get(0).isDisabled()) {
-            this.createChallenge(challenger, targetId, kitName, null, true);
+            if (groupChallenge) {
+                this.createGroupLobby(challenger, targetIds, kitName, arenas.get(0));
+            } else {
+                this.createChallenge(challenger, targetIds.get(0), kitName, null, true);
+            }
             return;
         }
         int size = Math.max(18, this.menus.integer("menus.arena-selection.size", 54));
         int usableSlots = Math.max(1, Math.min(size - 9, 45));
         int totalPages = Math.max(1, (int)Math.ceil((double)arenas.size() / (double)usableSlots));
         int safePage = Math.max(0, Math.min(page, totalPages - 1));
-        Inventory inventory = Bukkit.createInventory((InventoryHolder)new ArenaSelectionHolder(targetId, kitName, safePage, testDuel), size,
+        ArenaSelectionHolder selectionHolder = groupChallenge
+            ? new ArenaSelectionHolder(targetIds, kitName, safePage, true)
+            : new ArenaSelectionHolder(targetIds.get(0), kitName, safePage, testDuel);
+        Inventory inventory = Bukkit.createInventory((InventoryHolder)selectionHolder, size,
             this.menus.colored("menus.arena-selection.title", "&8Select Arena", new String[0]));
         ArenaSelectionHolder holder = (ArenaSelectionHolder)inventory.getHolder();
         if (holder != null) {
@@ -433,7 +550,7 @@ public class DuelManager {
             randomMeta.getPersistentDataContainer().set(this.randomArenaKey, PersistentDataType.BYTE, (byte)1);
             randomItem.setItemMeta(randomMeta);
         }
-        if (!this.freeArenas().isEmpty()) {
+        if (!this.freeArenas(false, requiredPlayers).isEmpty()) {
             inventory.setItem(randomSlot, randomItem);
         }
         inventory.setItem(cancelSlot, this.menus.item("menus.arena-selection.buttons.cancel", Material.BARRIER, "&cCancel", "&7Close without sending a request.", new String[0]));
@@ -448,6 +565,19 @@ public class DuelManager {
         this.createChallenge(challenger, targetId, kitName, arenaName, true);
     }
 
+    public void chooseArenaForGroupChallenge(Player challenger, List<UUID> targetIds, String kitName, String arenaName) {
+        int playerCount = targetIds.size() + 1;
+        List<Arena> arenas = this.freeArenas(this.hasDuelAdminAccess(challenger), playerCount);
+        Arena selected = arenaName == null
+            ? this.chooseArena(arenas)
+            : arenas.stream().filter(arena -> arena.getName().equalsIgnoreCase(arenaName)).findFirst().orElse(null);
+        if (selected == null) {
+            this.messages.send((CommandSender)challenger, "duel-no-arena-capacity", "%players%", String.valueOf(playerCount));
+            return;
+        }
+        this.createGroupLobby(challenger, targetIds, kitName, selected);
+    }
+
     public void chooseArenaForTestDuel(Player challenger, String kitName, String arenaName) {
         if (this.isInDuel(challenger.getUniqueId())) {
             this.messages.send((CommandSender)challenger, "duel-in-progress", new String[0]);
@@ -456,7 +586,259 @@ public class DuelManager {
         this.startTestMatch(challenger, kitName, arenaName);
     }
 
+    private void createGroupLobby(Player host, List<UUID> targetIds, String kitName, Arena arena) {
+        if (this.lobbiesByHost.containsKey(host.getUniqueId()) || this.isInDuel(host.getUniqueId())) {
+            this.messages.send((CommandSender)host, "request-already-active", "%player%", "your current duel");
+            return;
+        }
+        int playerCount = targetIds.size() + 1;
+        if (arena == null || !arena.isReadyForPlayers(playerCount)
+            || this.freeArenas(this.hasDuelAdminAccess(host), playerCount).stream()
+                .noneMatch(available -> available.getName().equalsIgnoreCase(arena.getName()))) {
+            this.messages.send((CommandSender)host, "duel-no-arena-capacity", "%players%", String.valueOf(playerCount));
+            return;
+        }
+        DuelLobby lobby = new DuelLobby(host.getUniqueId(), host.getName(), kitName, arena.getName());
+        List<Player> invitedPlayers = new ArrayList<>();
+        for (UUID targetId : targetIds) {
+            Player target = Bukkit.getPlayer(targetId);
+            if (target == null || !target.isOnline() || this.isInDuel(targetId)
+                || this.lobbiesByInvitee.containsKey(targetId)
+                || this.requestsByTarget.containsKey(targetId)
+                || !this.canReceiveChallenges(target)
+                || this.isIgnored(host.getUniqueId(), targetId)
+                || this.isIgnoring(host.getUniqueId(), targetId)) {
+                this.messages.send((CommandSender)host, "duel-target-unavailable", "%player%", target == null ? "unknown" : target.getName());
+                return;
+            }
+            lobby.addInvite(targetId, target.getName());
+            invitedPlayers.add(target);
+        }
+        this.duelLobbies.put(lobby.getId(), lobby);
+        this.lobbiesByHost.put(host.getUniqueId(), lobby);
+        for (UUID targetId : targetIds) {
+            this.lobbiesByInvitee.put(targetId, lobby);
+        }
+        int timeoutSeconds = Math.max(1, this.plugin.getConfig().getInt("duel.request-timeout-seconds", 60));
+        lobby.setExpirationTask(Bukkit.getScheduler().runTaskLater(
+            (Plugin)this.plugin,
+            () -> this.expireDuelLobby(lobby.getId()),
+            (long)timeoutSeconds * 20L
+        ));
+        this.openDuelLobby(host, lobby.getId(), 0);
+        for (Player target : invitedPlayers) {
+            this.messages.sendClickable(target, "challenge-received",
+                "%player%", host.getName(), "%kit%", kitName, "%arena%", arena.getName());
+        }
+        this.messages.send((CommandSender)host, "duel-lobby-created",
+            "%count%", String.valueOf(targetIds.size()), "%arena%", arena.getName());
+    }
+
+    public boolean acceptGroupInvite(Player player) {
+        DuelLobby lobby = this.lobbiesByInvitee.get(player.getUniqueId());
+        if (lobby == null || !lobby.setStatus(player.getUniqueId(), DuelLobby.Status.ACCEPTED)) {
+            return false;
+        }
+        Player host = Bukkit.getPlayer(lobby.getHostId());
+        this.messages.send((CommandSender)player, "duel-lobby-response", "%status%", "Accepted");
+        if (host != null && host.isOnline()) {
+            this.messages.send((CommandSender)host, "duel-lobby-player-response",
+                "%player%", player.getName(), "%status%", "Accepted");
+        }
+        this.refreshDuelLobby(lobby);
+        if (!lobby.hasPendingInvites()) {
+            this.startDuelLobby(lobby, false);
+        }
+        return true;
+    }
+
+    public boolean denyGroupInvite(Player player) {
+        DuelLobby lobby = this.lobbiesByInvitee.get(player.getUniqueId());
+        if (lobby == null || !lobby.setStatus(player.getUniqueId(), DuelLobby.Status.DENIED)) {
+            return false;
+        }
+        Player host = Bukkit.getPlayer(lobby.getHostId());
+        this.messages.send((CommandSender)player, "duel-lobby-response", "%status%", "Denied");
+        if (host != null && host.isOnline()) {
+            this.messages.send((CommandSender)host, "duel-lobby-player-response",
+                "%player%", player.getName(), "%status%", "Denied");
+        }
+        this.refreshDuelLobby(lobby);
+        if (!lobby.hasPendingInvites()) {
+            this.startDuelLobby(lobby, false);
+        }
+        return true;
+    }
+
+    public void openDuelLobby(Player host) {
+        DuelLobby lobby = this.lobbiesByHost.get(host.getUniqueId());
+        if (lobby == null) {
+            this.messages.send((CommandSender)host, "duel-lobby-not-found", new String[0]);
+            return;
+        }
+        this.openDuelLobby(host, lobby.getId(), 0);
+    }
+
+    public void openDuelLobby(Player host, UUID lobbyId, int page) {
+        DuelLobby lobby = this.duelLobbies.get(lobbyId);
+        if (lobby == null || !lobby.getHostId().equals(host.getUniqueId())) {
+            this.messages.send((CommandSender)host, "duel-lobby-not-found", new String[0]);
+            return;
+        }
+        int size = 54;
+        int pageSize = 45;
+        List<Map.Entry<UUID, DuelLobby.Invite>> invites = lobby.getInvites().entrySet().stream()
+            .filter(entry -> !entry.getKey().equals(lobby.getHostId()))
+            .toList();
+        int totalPages = Math.max(1, (int)Math.ceil((double)invites.size() / pageSize));
+        int safePage = Math.max(0, Math.min(page, totalPages - 1));
+        Inventory inventory = Bukkit.createInventory(
+            (InventoryHolder)new DuelLobbyHolder(lobby.getId(), safePage),
+            size,
+            this.menus.colored("menus.duel-lobby.title", "&8Duel Lobby", new String[0])
+        );
+        DuelLobbyHolder holder = (DuelLobbyHolder)inventory.getHolder();
+        if (holder != null) {
+            holder.setInventory(inventory);
+        }
+        int start = safePage * pageSize;
+        int displayCount = Math.min(pageSize, invites.size() - start);
+        for (int index = 0; index < displayCount; index++) {
+            Map.Entry<UUID, DuelLobby.Invite> entry = invites.get(start + index);
+            ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+            SkullMeta meta = (SkullMeta)head.getItemMeta();
+            if (meta != null) {
+                OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(entry.getKey());
+                meta.setOwningPlayer(offlinePlayer);
+                String color = switch (entry.getValue().status()) {
+                    case ACCEPTED -> "&a";
+                    case DENIED -> "&c";
+                    case PENDING -> "&e";
+                };
+                meta.setDisplayName(this.colorize(color + entry.getValue().playerName()));
+                meta.setLore(List.of(this.colorize("&7Status: " + color + entry.getValue().status().name())));
+                head.setItemMeta(meta);
+            }
+            int slot = invites.size() == 1 ? 22 : index;
+            inventory.setItem(slot, head);
+        }
+        if (safePage > 0) {
+            inventory.setItem(45, this.menus.item("menus.duel-lobby.buttons.previous-page",
+                Material.ARROW, "&ePrevious Page", "&7Go to page " + safePage, new String[0]));
+        }
+        if (safePage + 1 < totalPages) {
+            inventory.setItem(53, this.menus.item("menus.duel-lobby.buttons.next-page",
+                Material.ARROW, "&eNext Page", "&7Go to page " + (safePage + 2), new String[0]));
+        }
+        inventory.setItem(49, this.menus.item("menus.duel-lobby.buttons.start-now",
+            Material.LIME_CONCRETE, "&aStart Now", "&7Start with accepted players only.", new String[0]));
+        if (this.menus.bool("menus.duel-lobby.filler.enabled", true)) {
+            this.fillEmptyWithFiller(inventory, 0, size, "menus.duel-lobby.filler", 45, 49, 53);
+        }
+        host.openInventory(inventory);
+    }
+
+    public void handleDuelLobbyClick(Player host, DuelLobbyHolder holder, int slot) {
+        DuelLobby lobby = this.duelLobbies.get(holder.getLobbyId());
+        if (lobby == null || !lobby.getHostId().equals(host.getUniqueId())) {
+            host.closeInventory();
+            return;
+        }
+        if (slot == 45 && holder.getPage() > 0) {
+            this.openDuelLobby(host, lobby.getId(), holder.getPage() - 1);
+        } else if (slot == 53) {
+            this.openDuelLobby(host, lobby.getId(), holder.getPage() + 1);
+        } else if (slot == 49) {
+            this.startDuelLobby(lobby, true);
+        }
+    }
+
+    private void refreshDuelLobby(DuelLobby lobby) {
+        Player host = Bukkit.getPlayer(lobby.getHostId());
+        if (host == null || !host.isOnline()) {
+            return;
+        }
+        InventoryHolder holder = host.getOpenInventory().getTopInventory().getHolder();
+        if (holder instanceof DuelLobbyHolder lobbyHolder && lobbyHolder.getLobbyId().equals(lobby.getId())) {
+            this.openDuelLobby(host, lobby.getId(), lobbyHolder.getPage());
+        }
+    }
+
+    private void expireDuelLobby(UUID lobbyId) {
+        DuelLobby lobby = this.duelLobbies.get(lobbyId);
+        if (lobby == null) {
+            return;
+        }
+        for (Map.Entry<UUID, DuelLobby.Invite> invite : lobby.getInvites().entrySet()) {
+            if (invite.getValue().status() == DuelLobby.Status.PENDING) {
+                lobby.setStatus(invite.getKey(), DuelLobby.Status.DENIED);
+            }
+        }
+        this.refreshDuelLobby(lobby);
+        this.startDuelLobby(lobby, false);
+    }
+
+    private void startDuelLobby(DuelLobby lobby, boolean hostClickedStartNow) {
+        List<Player> acceptedPlayers = new ArrayList<>();
+        for (Map.Entry<UUID, DuelLobby.Invite> invite : lobby.getInvites().entrySet()) {
+            if (invite.getValue().status() != DuelLobby.Status.ACCEPTED) {
+                continue;
+            }
+            Player player = Bukkit.getPlayer(invite.getKey());
+            if (player != null && player.isOnline()) {
+                acceptedPlayers.add(player);
+            } else if (invite.getKey().equals(lobby.getHostId())) {
+                this.removeDuelLobby(lobby);
+                return;
+            }
+        }
+        if (acceptedPlayers.size() < 2) {
+            Player host = Bukkit.getPlayer(lobby.getHostId());
+            if (host != null && host.isOnline()) {
+                this.messages.send((CommandSender)host, "duel-lobby-not-enough-players", new String[0]);
+            }
+            if (!hostClickedStartNow) {
+                this.removeDuelLobby(lobby);
+            }
+            return;
+        }
+        String arenaName = lobby.getArenaName();
+        if (hostClickedStartNow) {
+            for (Map.Entry<UUID, DuelLobby.Invite> invite : lobby.getInvites().entrySet()) {
+                if (invite.getValue().status() != DuelLobby.Status.PENDING) {
+                    continue;
+                }
+                Player invitedPlayer = Bukkit.getPlayer(invite.getKey());
+                if (invitedPlayer != null && invitedPlayer.isOnline()) {
+                    this.messages.send((CommandSender)invitedPlayer, "duel-lobby-not-included", new String[0]);
+                }
+            }
+        }
+        this.removeDuelLobby(lobby);
+        this.startMatch(acceptedPlayers, lobby.getKitName(), arenaName, true, false);
+    }
+
+    private void removeDuelLobby(DuelLobby lobby) {
+        this.duelLobbies.remove(lobby.getId());
+        this.lobbiesByHost.remove(lobby.getHostId());
+        for (UUID playerId : lobby.getInvites().keySet()) {
+            this.lobbiesByInvitee.remove(playerId, lobby);
+        }
+        if (lobby.getExpirationTask() != null) {
+            lobby.getExpirationTask().cancel();
+        }
+        Player host = Bukkit.getPlayer(lobby.getHostId());
+        if (host != null && host.isOnline()
+            && host.getOpenInventory().getTopInventory().getHolder() instanceof DuelLobbyHolder holder
+            && holder.getLobbyId().equals(lobby.getId())) {
+            host.closeInventory();
+        }
+    }
+
     public void acceptRequest(Player target) {
+        if (this.acceptGroupInvite(target)) {
+            return;
+        }
         Player challenger;
         DuelRequest request = this.removeRequestByTarget(target.getUniqueId());
         if (request == null) {
@@ -494,8 +876,18 @@ public class DuelManager {
     public boolean openRequestedKit(Player viewer) {
         DuelRequest request = this.requestsByTarget.get(viewer.getUniqueId());
         if (request == null) {
-            this.messages.send((CommandSender)viewer, "no-pending-request", new String[0]);
-            return false;
+            DuelLobby lobby = this.lobbiesByInvitee.get(viewer.getUniqueId());
+            if (lobby == null) {
+                this.messages.send((CommandSender)viewer, "no-pending-request", new String[0]);
+                return false;
+            }
+            DuelKit invitedKit = this.kitManager.getKit(lobby.getKitName());
+            if (invitedKit == null) {
+                this.messages.send((CommandSender)viewer, "kit-not-found", new String[0]);
+                return false;
+            }
+            this.openKitViewer(viewer, invitedKit, lobby.getKitName());
+            return true;
         }
         DuelKit kit = this.kitManager.getKit(request.getKitName());
         if (kit == null) {
@@ -571,6 +963,9 @@ public class DuelManager {
     }
 
     public void denyRequest(Player target) {
+        if (this.denyGroupInvite(target)) {
+            return;
+        }
         Player challenger;
         DuelRequest request = this.removeRequestByTarget(target.getUniqueId());
         if (request == null) {
@@ -595,7 +990,8 @@ public class DuelManager {
     }
 
     private void startMatch(Player firstPlayer, Player secondPlayer, String kitName, String requestedArenaName, boolean allowDisabledArena) {
-        this.startMatch(firstPlayer, secondPlayer, kitName, requestedArenaName, allowDisabledArena, false);
+        List<Player> players = secondPlayer == null ? List.of(firstPlayer) : List.of(firstPlayer, secondPlayer);
+        this.startMatch(players, kitName, requestedArenaName, allowDisabledArena, secondPlayer == null);
     }
 
     public void startTestMatch(Player player, String kitName, String requestedArenaName) {
@@ -607,93 +1003,73 @@ public class DuelManager {
             this.messages.send((CommandSender)player, "kit-not-found", new String[0]);
             return;
         }
-        this.startMatch(player, null, kitName, requestedArenaName, true, true);
+        this.startMatch(List.of(player), kitName, requestedArenaName, true, true);
     }
 
-    private void startMatch(Player firstPlayer, Player secondPlayer, String kitName, String requestedArenaName, boolean allowDisabledArena, boolean testDuel) {
+    private void startMatch(List<Player> players, String kitName, String requestedArenaName, boolean allowDisabledArena, boolean testDuel) {
+        int realPlayerCount = players.size();
+        int sessionPlayerCount = realPlayerCount + (testDuel ? 1 : 0);
+        List<Arena> arenas = this.freeArenas(allowDisabledArena, sessionPlayerCount);
         final Arena arena = requestedArenaName == null
-            ? this.chooseArena()
-            : this.freeArenas(allowDisabledArena).stream().filter(candidate -> candidate.getName().equalsIgnoreCase(requestedArenaName)).findFirst().orElse(null);
+            ? this.chooseArena(arenas)
+            : arenas.stream().filter(candidate -> candidate.getName().equalsIgnoreCase(requestedArenaName)).findFirst().orElse(null);
         if (arena == null) {
             if (requestedArenaName != null) {
-                this.messages.send((CommandSender)firstPlayer, "arena-unavailable", "%arena%", requestedArenaName);
-                if (secondPlayer != null) {
-                    this.messages.send((CommandSender)secondPlayer, "arena-unavailable", "%arena%", requestedArenaName);
-                }
+                this.sendToPlayers(players, "arena-unavailable", "%arena%", requestedArenaName);
                 return;
             }
             if (this.arenaManager.getArenas().isEmpty()) {
-                this.messages.send((CommandSender)firstPlayer, "no-arenas", new String[0]);
-                if (secondPlayer != null) {
-                    this.messages.send((CommandSender)secondPlayer, "no-arenas", new String[0]);
-                }
+                this.sendToPlayers(players, "no-arenas");
             } else {
-                this.messages.send((CommandSender)firstPlayer, "no-free-arenas", new String[0]);
-                if (secondPlayer != null) {
-                    this.messages.send((CommandSender)secondPlayer, "no-free-arenas", new String[0]);
-                }
+                this.sendToPlayers(players, "no-free-arenas");
             }
             return;
         }
         DuelKit kit = this.kitManager.getKit(kitName);
         if (kit == null) {
-            this.messages.send((CommandSender)firstPlayer, "kit-not-found", new String[0]);
-            if (secondPlayer != null) {
-                this.messages.send((CommandSender)secondPlayer, "kit-not-found", new String[0]);
-            }
+            this.sendToPlayers(players, "kit-not-found");
             return;
         }
         Set<ArenaBlockPosition> originalArenaBlocks = this.regionSnapshots.capture(arena);
         if (originalArenaBlocks == null) {
-            this.messages.send((CommandSender)firstPlayer, "arena-region-snapshot-failed", "%arena%", arena.getName());
-            if (secondPlayer != null) {
-                this.messages.send((CommandSender)secondPlayer, "arena-region-snapshot-failed", "%arena%", arena.getName());
-            }
+            this.sendToPlayers(players, "arena-region-snapshot-failed", "%arena%", arena.getName());
             return;
         }
-        PlayerStateSnapshot firstSnapshot = new PlayerStateSnapshot(firstPlayer);
-        PlayerStateSnapshot secondSnapshot = secondPlayer == null ? null : new PlayerStateSnapshot(secondPlayer);
-        UUID secondPlayerId = secondPlayer == null ? UUID.randomUUID() : secondPlayer.getUniqueId();
-        DuelSession session = new DuelSession(firstPlayer.getUniqueId(), secondPlayerId, kitName, arena, firstSnapshot, secondSnapshot, originalArenaBlocks, testDuel);
-        this.sessionsByPlayer.put(firstPlayer.getUniqueId(), session);
-        this.sessionsByPlayer.put(secondPlayerId, session);
-        this.teleportForDuel(firstPlayer, arena.getSpawnOne());
-        if (secondPlayer != null) {
-            this.teleportForDuel(secondPlayer, arena.getSpawnTwo());
+        List<UUID> playerIds = new ArrayList<>();
+        Map<UUID, PlayerStateSnapshot> snapshots = new LinkedHashMap<>();
+        for (int index = 0; index < players.size(); index++) {
+            Player participant = players.get(index);
+            playerIds.add(participant.getUniqueId());
+            snapshots.put(participant.getUniqueId(), new PlayerStateSnapshot(participant));
+        }
+        UUID testingPlayerId = testDuel ? UUID.randomUUID() : null;
+        if (testDuel) {
+            playerIds.add(testingPlayerId);
+        }
+        DuelSession session = new DuelSession(playerIds, kitName, arena, snapshots, originalArenaBlocks, testDuel);
+        for (int index = 0; index < players.size(); index++) {
+            Player participant = players.get(index);
+            this.sessionsByPlayer.put(participant.getUniqueId(), session);
+            this.teleportForDuel(participant, arena.getPlayerSpawn(index + 1));
         }
         if (this.plugin.getConfig().getBoolean("duel.clear-inventory-before-duel", true)) {
-            firstPlayer.getInventory().clear();
-            if (secondPlayer != null) {
-                secondPlayer.getInventory().clear();
+            for (Player participant : players) {
+                participant.getInventory().clear();
             }
         }
-        kit.apply(firstPlayer);
-        if (secondPlayer != null) {
-            kit.apply(secondPlayer);
-        }
-        firstPlayer.setGameMode(GameMode.SURVIVAL);
-        if (secondPlayer != null) {
-            secondPlayer.setGameMode(GameMode.SURVIVAL);
-        }
-        this.setFullHealth(firstPlayer);
-        if (secondPlayer != null) {
-            this.setFullHealth(secondPlayer);
-        }
-        firstPlayer.setFoodLevel(20);
-        if (secondPlayer != null) {
-            secondPlayer.setFoodLevel(20);
-        }
-        firstPlayer.setSaturation(20.0f);
-        if (secondPlayer != null) {
-            secondPlayer.setSaturation(20.0f);
+        for (Player participant : players) {
+            kit.apply(participant);
+            participant.setGameMode(GameMode.SURVIVAL);
+            this.setFullHealth(participant);
+            participant.setFoodLevel(20);
+            participant.setSaturation(20.0f);
         }
         final int countdownSeconds = Math.max(0, this.plugin.getConfig().getInt("duel.countdown-seconds", 5));
-        firstPlayer.setInvulnerable(true);
-        if (secondPlayer != null) {
-            secondPlayer.setInvulnerable(true);
+        for (Player participant : players) {
+            participant.setInvulnerable(true);
         }
         if (countdownSeconds <= 0) {
-            this.startCombat(firstPlayer, secondPlayer, secondPlayerId, arena, kitName, testDuel);
+            this.startCombat(session, players, testingPlayerId, arena, kitName, testDuel);
             return;
         }
         session.startCountdown();
@@ -706,43 +1082,63 @@ public class DuelManager {
 
             @Override
             public void run() {
-                if (!firstPlayer.isOnline() || !DuelManager.this.isInDuel(firstPlayer.getUniqueId())
-                    || secondPlayer != null && (!secondPlayer.isOnline() || !DuelManager.this.isInDuel(secondPlayer.getUniqueId()))) {
-                    if (firstPlayer.isOnline()) {
-                        firstPlayer.setInvulnerable(false);
+                for (UUID participantId : session.getActivePlayers()) {
+                    if (session.isTestingPlayer(participantId)) {
+                        continue;
                     }
-                    if (secondPlayer != null && secondPlayer.isOnline()) {
-                        secondPlayer.setInvulnerable(false);
+                    Player participant = Bukkit.getPlayer(participantId);
+                    if (participant == null || !participant.isOnline()) {
+                        DuelManager.this.endDuel(participantId, "quit");
                     }
+                }
+                boolean sessionStillActive = session.getPlayers().stream()
+                    .anyMatch(id -> DuelManager.this.sessionsByPlayer.get(id) == session);
+                long activeOnlinePlayers = session.getActivePlayers().stream()
+                    .filter(id -> !session.isTestingPlayer(id))
+                    .map(Bukkit::getPlayer)
+                    .filter(player -> player != null && player.isOnline())
+                    .count();
+                if (!sessionStillActive || activeOnlinePlayers < (testDuel ? 1 : 2)) {
                     taskHolder[0].cancel();
-                    if (DuelManager.this.isInDuel(firstPlayer.getUniqueId())) {
-                        if (!firstPlayer.isOnline()) {
-                            DuelManager.this.endDuel(firstPlayer.getUniqueId(), "quit");
-                        } else if (secondPlayer != null && !secondPlayer.isOnline()) {
-                            DuelManager.this.endDuel(secondPlayer.getUniqueId(), "quit");
-                        } else {
-                            DuelManager.this.endDuel(firstPlayer.getUniqueId(), "cancelled");
-                        }
-                    }
                     return;
                 }
                 if (this.remaining <= 0) {
-                    DuelManager.this.startCombat(firstPlayer, secondPlayer, secondPlayerId, arena, kitName, testDuel);
+                    List<Player> activePlayers = session.getActivePlayers().stream()
+                        .filter(id -> !session.isTestingPlayer(id))
+                        .map(Bukkit::getPlayer)
+                        .filter(player -> player != null && player.isOnline())
+                        .toList();
+                    DuelManager.this.startCombat(session, activePlayers, testingPlayerId, arena, kitName, testDuel);
                     taskHolder[0].cancel();
                     return;
                 }
-                DuelManager.this.sendCountdownTitle(firstPlayer, this.remaining);
-                if (secondPlayer != null) {
-                    DuelManager.this.sendCountdownTitle(secondPlayer, this.remaining);
+                for (UUID participantId : session.getActivePlayers()) {
+                    if (session.isTestingPlayer(participantId)) {
+                        continue;
+                    }
+                    Player participant = Bukkit.getPlayer(participantId);
+                    if (participant != null && participant.isOnline()) {
+                        DuelManager.this.sendCountdownTitle(participant, this.remaining);
+                    }
                 }
                 --this.remaining;
             }
         }, 0L, 20L);
     }
 
+    private void sendToPlayers(List<Player> players, String messageKey, String ... placeholders) {
+        for (Player player : players) {
+            this.messages.send((CommandSender)player, messageKey, placeholders);
+        }
+    }
+
     public void endDuel(UUID playerId, String reason) {
         DuelSession session = this.sessionsByPlayer.get(playerId);
         if (session == null) {
+            return;
+        }
+        if (session.isFreeForAll() && !reason.equalsIgnoreCase("force") && !reason.equalsIgnoreCase("cancelled")) {
+            this.eliminateDuelPlayer(session, playerId, reason);
             return;
         }
         UUID otherId = session.other(playerId);
@@ -752,75 +1148,171 @@ public class DuelManager {
     }
 
     public void endDuel(DuelSession session, UUID winnerId, String reason) {
-        Player loser;
-        this.sessionsByPlayer.remove(session.getFirstPlayer());
-        this.sessionsByPlayer.remove(session.getSecondPlayer());
-        UUID loserId = session.other(winnerId);
-        String winnerName = session.isTestingPlayer(winnerId) ? "TESTING" : this.playerName(winnerId);
-        String loserName = session.isTestingPlayer(loserId) ? "TESTING" : this.playerName(loserId);
-        String reasonLabel = this.reasonLabel(reason, winnerName, loserName);
-        Player first = Bukkit.getPlayer((UUID)session.getFirstPlayer());
-        Player second = Bukkit.getPlayer((UUID)session.getSecondPlayer());
-        boolean restoreOnEnd = this.plugin.getConfig().getBoolean("duel.restore-inventory-on-end", true);
-        if (first != null && first.isOnline()) {
-            first.setInvulnerable(false);
-            if (restoreOnEnd) {
-                session.getFirstSnapshot().restore(first);
-            }
+        List<UUID> players = session.getPlayers();
+        List<UUID> losers = players.stream()
+            .filter(playerId -> !playerId.equals(winnerId) && !session.isTestingPlayer(playerId))
+            .toList();
+        for (UUID participantId : players) {
+            this.sessionsByPlayer.remove(participantId, session);
         }
-        if (second != null && second.isOnline()) {
-            second.setInvulnerable(false);
-            if (restoreOnEnd) {
-                session.getSecondSnapshot().restore(second);
+        boolean restoreOnEnd = this.plugin.getConfig().getBoolean("duel.restore-inventory-on-end", true);
+        Map<UUID, Player> onlinePlayers = new LinkedHashMap<>();
+        for (UUID participantId : players) {
+            Player participant = Bukkit.getPlayer(participantId);
+            if (participant == null || !participant.isOnline()) {
+                continue;
+            }
+            onlinePlayers.put(participantId, participant);
+            participant.setInvulnerable(false);
+            PlayerStateSnapshot snapshot = session.getSnapshot(participantId);
+            if (restoreOnEnd && snapshot != null) {
+                snapshot.restore(participant);
             }
         }
         this.regionSnapshots.restore(session.getArena());
         this.expelSpectators(session);
-        Player winner = Bukkit.getPlayer((UUID)winnerId);
-        if (winner != null && winner.isOnline()) {
-            this.messages.send((CommandSender)winner, "duel-ended-winner", "%winner%", winnerName, "%loser%", loserName, "%reason%", reasonLabel);
-        }
-        Player player = loser = session.getFirstPlayer().equals(winnerId) ? second : first;
-        if (loser != null && loser.isOnline()) {
-            this.messages.send((CommandSender)loser, "duel-ended-loser", "%winner%", winnerName, "%loser%", loserName, "%reason%", reasonLabel);
-        }
-        if (first != null && first.isOnline()) {
-            this.showEndTitle(first, winnerId, winnerName, loserName, reason);
-        }
-        if (second != null && second.isOnline()) {
-            this.showEndTitle(second, winnerId, winnerName, loserName, reason);
-        }
-        if (loserId != null && !session.isTestDuel()) {
-            DuelEloUtil.EloResult eloPreview = null;
-            if (this.plugin.getConfig().getBoolean("duel.elo.enabled", true) && this.plugin.getConfig().getBoolean("duel.elo.announce-change", true)) {
-                eloPreview = this.stats.previewEloChange(winnerId, loserId);
-            }
-            this.stats.recordMatch(winnerId, loserId, session.getKitName(), session.getArena() == null ? "unknown" : session.getArena().getName(), reason, session.getDamageDealt(winnerId), session.getDamageTaken(winnerId), session.getDamageDealt(loserId), session.getDamageTaken(loserId));
-            this.storeRematchOffer(winnerId, loserId, session.getKitName());
-            this.applyPostMatchCooldown(winnerId, loserId);
-            if (eloPreview != null) {
-                if (winner != null && winner.isOnline()) {
-                    this.messages.send((CommandSender)winner, "duel-elo-change", "%delta%", this.formatSigned(eloPreview.winnerDelta()), "%rating%", String.valueOf(eloPreview.winnerRating()));
-                }
-                if (loser != null && loser.isOnline()) {
-                    this.messages.send((CommandSender)loser, "duel-elo-change", "%delta%", this.formatSigned(eloPreview.loserDelta()), "%rating%", String.valueOf(eloPreview.loserRating()));
+        Player winner = winnerId == null ? null : onlinePlayers.get(winnerId);
+        String winnerName = winnerId == null ? "Nobody" :
+            (session.isTestingPlayer(winnerId) ? "TESTING" : this.playerName(winnerId));
+        if (session.isTestDuel()) {
+            Player testPlayer = onlinePlayers.get(session.getFirstPlayer());
+            if (testPlayer != null) {
+                String reasonLabel = this.reasonLabel(reason, winnerName, testPlayer.getName());
+                if (winnerId != null && winnerId.equals(testPlayer.getUniqueId())) {
+                    this.messages.send((CommandSender)testPlayer, "duel-ended-winner",
+                        "%winner%", testPlayer.getName(), "%loser%", "TESTING", "%reason%", reasonLabel);
+                } else {
+                    this.messages.send((CommandSender)testPlayer, "duel-ended-loser",
+                        "%winner%", "TESTING", "%loser%", testPlayer.getName(), "%reason%", reasonLabel);
                 }
             }
+        } else if (winnerId != null && !session.isTestingPlayer(winnerId)) {
+            for (UUID loserId : losers) {
+                Player loser = onlinePlayers.get(loserId);
+                String loserName = this.playerName(loserId);
+                String reasonLabel = this.reasonLabel(reason, winnerName, loserName);
+                if (winner != null) {
+                    this.messages.send((CommandSender)winner, "duel-ended-winner",
+                        "%winner%", winnerName, "%loser%", loserName, "%reason%", reasonLabel);
+                }
+                if (loser != null) {
+                    this.messages.send((CommandSender)loser, "duel-ended-loser",
+                        "%winner%", winnerName, "%loser%", loserName, "%reason%", reasonLabel);
+                    this.showEndTitle(loser, winnerId, winnerName, loserName, reason);
+                    this.playConfiguredSound(loser, "duel.sounds.lose");
+                }
+                Bukkit.getPluginManager().callEvent((Event)new DuelEndEvent(
+                    winnerId, loserId, session.getKitName(), session.getArena().getName(), reason
+                ));
+            }
+        } else if (!session.isTestDuel() && winnerId != null) {
+            UUID loserId = session.other(winnerId);
+            String loserName = loserId == null ? "unknown" : this.playerName(loserId);
+            String reasonLabel = this.reasonLabel(reason, winnerName, loserName);
+            if (winner != null) {
+                this.messages.send((CommandSender)winner, "duel-ended-winner",
+                    "%winner%", winnerName, "%loser%", loserName, "%reason%", reasonLabel);
+            }
         }
-        Bukkit.getPluginManager().callEvent((Event)new DuelEndEvent(winnerId, loserId, session.getKitName(), session.getArena() == null ? "unknown" : session.getArena().getName(), reason));
+        if (winnerId == null) {
+            for (Player participant : onlinePlayers.values()) {
+                this.messages.send((CommandSender)participant, "duel-lobby-ended", new String[0]);
+            }
+        }
+        if (winnerId != null) {
+            for (Player participant : onlinePlayers.values()) {
+                UUID participantId = participant.getUniqueId();
+                if (participantId.equals(winnerId) || session.isTestingPlayer(participantId)) {
+                    continue;
+                }
+                this.showEndTitle(participant, winnerId, winnerName, this.playerName(participantId), reason);
+            }
+        }
         this.playConfiguredSound(winner, "duel.sounds.win");
-        this.playConfiguredSound(loser, "duel.sounds.lose");
         if (winner != null && winner.isOnline() && this.plugin.getConfig().getBoolean("duel.fireworks-on-win", true)) {
             this.spawnWinFirework(winner.getLocation());
         }
         Arena arena = session.getArena();
         String kitName = session.getKitName();
-        int endDelayTicks = Math.max(0, this.plugin.getConfig().getInt("duel.duel-end-command-delay-ticks", 20));
-        Runnable dispatchEndHooks = () -> this.runCommandList("duel.duel-end-command", winner, loser, arena, kitName, reason, winnerName, loserName);
-        if (endDelayTicks > 0) {
-            Bukkit.getScheduler().runTaskLater((Plugin)this.plugin, dispatchEndHooks, (long)endDelayTicks);
-        } else {
-            dispatchEndHooks.run();
+        if (winnerId != null && !session.isTestDuel() && !losers.isEmpty()) {
+            if (session.isFreeForAll()) {
+                this.stats.recordFreeForAll(winnerId, losers, kitName, arena.getName(), reason,
+                    session::getDamageDealt, session::getDamageTaken);
+                for (UUID playerId : players) {
+                    this.applyPostMatchCooldown(playerId);
+                }
+            } else {
+                UUID loserId = losers.get(0);
+                DuelEloUtil.EloResult eloPreview = null;
+                if (this.plugin.getConfig().getBoolean("duel.elo.enabled", true)
+                    && this.plugin.getConfig().getBoolean("duel.elo.announce-change", true)) {
+                    eloPreview = this.stats.previewEloChange(winnerId, loserId);
+                }
+                this.stats.recordMatch(winnerId, loserId, kitName, arena.getName(), reason,
+                    session.getDamageDealt(winnerId), session.getDamageTaken(winnerId),
+                    session.getDamageDealt(loserId), session.getDamageTaken(loserId));
+                this.storeRematchOffer(winnerId, loserId, kitName);
+                this.applyPostMatchCooldown(winnerId, loserId);
+                if (eloPreview != null) {
+                    Player loser = onlinePlayers.get(loserId);
+                    if (winner != null) {
+                        this.messages.send((CommandSender)winner, "duel-elo-change",
+                            "%delta%", this.formatSigned(eloPreview.winnerDelta()),
+                            "%rating%", String.valueOf(eloPreview.winnerRating()));
+                    }
+                    if (loser != null) {
+                        this.messages.send((CommandSender)loser, "duel-elo-change",
+                            "%delta%", this.formatSigned(eloPreview.loserDelta()),
+                            "%rating%", String.valueOf(eloPreview.loserRating()));
+                    }
+                }
+            }
+        }
+        if (winnerId != null && !session.isTestingPlayer(winnerId)) {
+            int endDelayTicks = Math.max(0, this.plugin.getConfig().getInt("duel.duel-end-command-delay-ticks", 20));
+            for (UUID loserId : losers) {
+                Player loser = onlinePlayers.get(loserId);
+                String loserName = this.playerName(loserId);
+                Runnable dispatchEndHooks = () -> this.runCommandList(
+                    "duel.duel-end-command", winner, loser, arena, kitName, reason, winnerName, loserName);
+                if (endDelayTicks > 0) {
+                    Bukkit.getScheduler().runTaskLater((Plugin)this.plugin, dispatchEndHooks, (long)endDelayTicks);
+                } else {
+                    dispatchEndHooks.run();
+                }
+            }
+        }
+    }
+
+    private void eliminateDuelPlayer(DuelSession session, UUID playerId, String reason) {
+        if (!session.removeActivePlayer(playerId)) {
+            return;
+        }
+        this.sessionsByPlayer.remove(playerId, session);
+        Player player = Bukkit.getPlayer(playerId);
+        if (player != null && player.isOnline()) {
+            player.setInvulnerable(false);
+            PlayerStateSnapshot snapshot = session.getSnapshot(playerId);
+            if (snapshot != null && this.plugin.getConfig().getBoolean("duel.restore-inventory-on-end", true)) {
+                snapshot.restore(player);
+            }
+            this.messages.send((CommandSender)player, "duel-ffa-eliminated", "%reason%", reason);
+        }
+        UUID lastPlayer = session.getLastActivePlayer();
+        if (lastPlayer != null) {
+            this.endDuel(session, lastPlayer, reason);
+            return;
+        }
+        if (session.getActivePlayers().isEmpty()) {
+            this.endDuel(session, null, reason);
+            return;
+        }
+        for (UUID activeId : session.getActivePlayers()) {
+            Player activePlayer = Bukkit.getPlayer(activeId);
+            if (activePlayer != null && activePlayer.isOnline()) {
+                this.messages.send((CommandSender)activePlayer, "duel-ffa-player-eliminated",
+                    "%player%", this.playerName(playerId));
+            }
         }
     }
 
@@ -846,6 +1338,16 @@ public class DuelManager {
     }
 
     public boolean cancelOutgoingRequest(Player requester, String targetName) {
+        DuelLobby lobby = this.lobbiesByHost.get(requester.getUniqueId());
+        if (lobby != null) {
+            boolean invitedTarget = lobby.getInvites().values().stream()
+                .anyMatch(invite -> invite.playerName().equalsIgnoreCase(targetName));
+            if (invitedTarget) {
+                this.removeDuelLobby(lobby);
+                this.messages.send((CommandSender)requester, "cancelled-request", "%player%", targetName);
+                return true;
+            }
+        }
         DuelRequest request = this.requestsByRequester.get(requester.getUniqueId());
         if (request == null) {
             this.messages.send((CommandSender)requester, "cancel-no-active-request", new String[0]);
@@ -865,6 +1367,23 @@ public class DuelManager {
     }
 
     public void handleQuit(Player player) {
+        DuelLobby hostLobby = this.lobbiesByHost.get(player.getUniqueId());
+        if (hostLobby != null) {
+            this.removeDuelLobby(hostLobby);
+        }
+        DuelLobby inviteLobby = this.lobbiesByInvitee.get(player.getUniqueId());
+        if (inviteLobby != null) {
+            inviteLobby.markOffline(player.getUniqueId());
+            Player host = Bukkit.getPlayer(inviteLobby.getHostId());
+            if (host != null && host.isOnline()) {
+                this.messages.send((CommandSender)host, "duel-lobby-player-response",
+                    "%player%", player.getName(), "%status%", "Denied (offline)");
+            }
+            this.refreshDuelLobby(inviteLobby);
+            if (!inviteLobby.hasPendingInvites()) {
+                this.startDuelLobby(inviteLobby, false);
+            }
+        }
         if (this.isInDuel(player.getUniqueId()) && this.plugin.getConfig().getBoolean("behavior.end-match-on-quit", true)) {
             this.endDuel(player.getUniqueId(), "quit");
         }
@@ -1215,7 +1734,7 @@ public class DuelManager {
     }
 
     public int getActiveDuelCount() {
-        return this.sessionsByPlayer.size() / 2;
+        return new LinkedHashSet<>(this.sessionsByPlayer.values()).size();
     }
 
     public int getDuelingUserCount() {
@@ -1223,7 +1742,9 @@ public class DuelManager {
     }
 
     public int getPendingRequestCount() {
-        return this.requestsByTarget.size();
+        return this.requestsByTarget.size()
+            + (int)this.duelLobbies.values().stream().mapToLong(lobby -> lobby.getInvites().values().stream()
+                .filter(invite -> invite.status() == DuelLobby.Status.PENDING).count()).sum();
     }
 
     public int getSpectatorCount() {
@@ -1309,7 +1830,10 @@ public class DuelManager {
     }
 
     private Arena chooseArena() {
-        List<Arena> arenas = this.freeArenas();
+        return this.chooseArena(this.freeArenas());
+    }
+
+    private Arena chooseArena(List<Arena> arenas) {
         if (arenas.isEmpty()) {
             return null;
         }
@@ -1398,13 +1922,22 @@ public class DuelManager {
     }
 
     private List<Arena> freeArenas() {
-        return this.freeArenas(false);
+        return this.freeArenas(false, 2);
     }
 
     private List<Arena> freeArenas(boolean includeDisabled) {
-        Set occupied = this.sessionsByPlayer.values().stream().map(session -> session.getArena().getName().toLowerCase()).collect(Collectors.toSet());
+        return this.freeArenas(includeDisabled, 2);
+    }
+
+    private List<Arena> freeArenas(boolean includeDisabled, int requiredPlayers) {
+        Set<String> occupied = this.sessionsByPlayer.values().stream()
+            .map(session -> session.getArena().getName().toLowerCase())
+            .collect(Collectors.toSet());
+        occupied.addAll(this.duelLobbies.values().stream()
+            .map(lobby -> lobby.getArenaName().toLowerCase())
+            .collect(Collectors.toSet()));
         return this.arenaManager.getArenas().stream()
-            .filter(Arena::isReady)
+            .filter(arena -> arena.isReadyForPlayers(requiredPlayers))
             .filter(arena -> includeDisabled || !arena.isDisabled())
             .filter(arena -> !occupied.contains(arena.getName().toLowerCase()))
             .toList();
@@ -1414,11 +1947,15 @@ public class DuelManager {
         return player.hasPermission("cduels.admin") || player.hasPermission("cduels.command.dueladmin");
     }
 
-    private void startCombat(Player firstPlayer, Player secondPlayer, UUID secondPlayerId, Arena arena, String kitName, boolean testDuel) {
-        this.finishCountdown(firstPlayer, secondPlayer, arena, kitName);
+    private void startCombat(DuelSession session, List<Player> players, UUID testingPlayerId, Arena arena, String kitName, boolean testDuel) {
+        this.finishCountdown(session, players, arena, kitName);
+        Player firstPlayer = players.get(0);
+        Player secondPlayer = players.size() > 1 ? players.get(1) : null;
+        UUID secondPlayerId = secondPlayer == null ? testingPlayerId : secondPlayer.getUniqueId();
         Bukkit.getPluginManager().callEvent((Event)new DuelStartEvent(firstPlayer.getUniqueId(), secondPlayerId, kitName, arena.getName()));
-        this.playConfiguredSound(firstPlayer, "duel.sounds.start");
-        this.playConfiguredSound(secondPlayer, "duel.sounds.start");
+        for (Player participant : players) {
+            this.playConfiguredSound(participant, "duel.sounds.start");
+        }
         this.runCommandList(
             "duel.duel-start-command",
             firstPlayer,
@@ -1431,25 +1968,15 @@ public class DuelManager {
         );
     }
 
-    private void finishCountdown(Player firstPlayer, Player secondPlayer, Arena arena, String kitName) {
-        DuelSession session = this.getSession(firstPlayer.getUniqueId());
-        if (session != null) {
-            session.finishCountdown();
-        }
-        if (!firstPlayer.isOnline() || secondPlayer != null && !secondPlayer.isOnline()) {
-            firstPlayer.setInvulnerable(false);
-            if (secondPlayer != null) {
-                secondPlayer.setInvulnerable(false);
+    private void finishCountdown(DuelSession session, List<Player> players, Arena arena, String kitName) {
+        session.finishCountdown();
+        for (Player participant : players) {
+            if (!participant.isOnline()) {
+                continue;
             }
-            return;
-        }
-        firstPlayer.setInvulnerable(false);
-        if (secondPlayer != null) {
-            secondPlayer.setInvulnerable(false);
-        }
-        this.messages.send((CommandSender)firstPlayer, "duel-started", "%arena%", arena.getName(), "%kit%", kitName);
-        if (secondPlayer != null) {
-            this.messages.send((CommandSender)secondPlayer, "duel-started", "%arena%", arena.getName(), "%kit%", kitName);
+            participant.setInvulnerable(false);
+            this.messages.send((CommandSender)participant, "duel-started",
+                "%arena%", arena.getName(), "%kit%", kitName);
         }
     }
 
@@ -1749,14 +2276,15 @@ public class DuelManager {
         return Math.max(0L, (remaining + 999L) / 1000L);
     }
 
-    private void applyPostMatchCooldown(UUID winnerId, UUID loserId) {
+    private void applyPostMatchCooldown(UUID... playerIds) {
         int seconds = this.plugin.getConfig().getInt("duel.cooldown-seconds", 0);
         if (seconds <= 0) {
             return;
         }
         long until = System.currentTimeMillis() + (long)seconds * 1000L;
-        this.duelCooldownUntil.put(winnerId, until);
-        this.duelCooldownUntil.put(loserId, until);
+        for (UUID playerId : playerIds) {
+            this.duelCooldownUntil.put(playerId, until);
+        }
     }
 
     private void storeRematchOffer(UUID winnerId, UUID loserId, String kitName) {
@@ -1772,7 +2300,7 @@ public class DuelManager {
         }
         for (UUID spectatorId : new ArrayList<UUID>(this.spectatingPlayers.keySet())) {
             SpectateSession spectateSession = this.spectatingPlayers.get(spectatorId);
-            if (spectateSession == null || !spectateSession.watches(session.getFirstPlayer()) && !spectateSession.watches(session.getSecondPlayer())) continue;
+            if (spectateSession == null || session.getPlayers().stream().noneMatch(spectateSession::watches)) continue;
             Player spectator = Bukkit.getPlayer((UUID)spectatorId);
             if (spectator != null && spectator.isOnline()) {
                 this.stopSpectating(spectator);

@@ -3,13 +3,18 @@
 > [!NOTE]
 > This Plugin is based on [the original CDuels plugin made by CapyBara_Man69]((https://modrinth.com/plugin/cduels)) which was listed as MIT at the time I made my own copy of their plugin (from now on reffered to as 'forked') their plugin and added a bunch of new features (this was on 9 december 2026). I have offered them to take over my features just like I would have created a PR in an open-source plugin and they were not interested. On the 10th of december 2026 he switched his projects to the ARR licence so no new features from his plugin will be added here (unless I add them myself) but I will still continue to maintain this plugin based on the original code from before the 10th of December. DO NOT ASK THEM FOR SUPPORT! CONTACT ME IN MY DISCORD (see modrinth)!
 
-CDuels+ is a configurable PvP duel plugin for Spigot/Paper 1.21+ servers. Players can challenge others, select a kit and arena, fight through a countdown, and return to their previous state when the match ends.
+CDuels+ is a configurable PvP duel plugin for Spigot/Paper 1.21+ servers. Players can challenge others, select a kit and arena, fight through a countdown, and return to their previous state when the match ends. CDuels supports fights up to 16 players (you are able to increase that in the config but not all features are tested for duels with more than 16 players!)
 
 ## Features
 
 ### Duels and matchmaking
-- Challenge an online player with `/duel <player>`.
+- Challenge one or more online players with `/duel <player> [player...]`.
 - Accept or deny requests from clickable chat messages or commands.
+- Group challenges are free-for-all matches. Select one kit and arena for the whole group.
+- After choosing an arena, the host gets a lobby GUI showing each invitee's player head and `Pending`, `Accepted`, or `Denied` status. In a 1v1, the invited player's head is centered in the same GUI.
+- A group match starts when all invitees have responded. The host can choose **Start Now** to begin with accepted players only; pending invitees are excluded. An invitee who disconnects is treated as denied.
+- Reopen the host's active invitation lobby with `/duels lobby`.
+- Arenas without enough configured spawns are not offered for a group of that size. The configured player limit includes the host.
 - Requests expire after a configurable timeout.
 - Choose a kit and, optionally, an arena before sending a challenge.
 - Configurable countdown before matches begin.
@@ -32,7 +37,8 @@ CDuels+ is a configurable PvP duel plugin for Spigot/Paper 1.21+ servers. Player
 
 ### Arena management
 - Create and remove arenas.
-- Set two player spawns and two region corners for each arena.
+- Set sequentially numbered player spawns and two region corners for each arena. Spawns must be configured consecutively, in the same world, and each arena needs at least one spawn per participant.
+- The default maximum is 16 duel participants (including the host). Higher values can be configured, but have not been tested.
 - Disable arenas for maintenance without removing their configuration.
 - Enable or disable region restoration per arena.
 - Restore only the arena region after a duel instead of the whole world.
@@ -68,6 +74,7 @@ CDuels+ is a configurable PvP duel plugin for Spigot/Paper 1.21+ servers. Player
 - Text leaderboards support wins, win rate, damage, and ELO.
 - PlaceholderAPI leaderboards support top-player names, wins, losses, and win rate.
 - Store player and match data in `duel-data.yml`, or use MySQL.
+- In free-for-all matches, the winner receives a win and each defeated participant receives a loss; match history records each winner/loser pairing.
 
 ### Customization and integrations
 - Reload configuration, messages, menus, arenas, and kits without restarting.
@@ -76,6 +83,8 @@ CDuels+ is a configurable PvP duel plugin for Spigot/Paper 1.21+ servers. Player
 - Configure countdown title/subtitle text, sounds, fireworks, and player-state restoration.
 - Run console command hooks at duel start and duel end.
 - Automatic Modrinth update checks.
+- Update checks use the [CDuels-plus Modrinth project](https://modrinth.com/plugin/cduels-plus).
+- Plugin data is stored in `/plugins/CDuels-plus/`. On startup, files from the legacy `/plugins/CDuels/` folder are moved over when the new folder does not already contain them; conflicting legacy files are preserved. The old folder is removed only if it is empty and the new `config.yml` exists.
 - PlaceholderAPI expansion with duel, arena, queue, kit, opponent, health, and stats placeholders.
 - Optional WorldGuard integration.
 - Bukkit events: `DuelStartEvent` and `DuelEndEvent` for external plugin integrations.
@@ -84,11 +93,12 @@ CDuels+ is a configurable PvP duel plugin for Spigot/Paper 1.21+ servers. Player
 
 | Command | Description | Permission |
 | --- | --- | --- |
-| `/duel <player>` | Open kit/arena selection and challenge a player. Alias: `/cd <player>` | `cduels.command.duel` |
+| `/duel <player> [player...]` | Open kit/arena selection and invite one or more players. Alias: `/cd <player> [player...]` | `cduels.command.duel` |
 | `/duelaccept` | Accept an active duel request. | `cduels.command.duelaccept` |
 | `/dueldeny` | Deny an active duel request. | `cduels.command.dueldeny` |
 | `/duels` or `/duels help` | Show plugin help. | `cduels.command.duels` |
 | `/duels list [page]` | List active duels. | `cduels.command.duels` |
+| `/duels lobby` | Reopen your active duel invitation lobby. | `cduels.command.duels` |
 | `/duels stats [player]` | Show duel stats for yourself or another player. | `cduels.command.duels` |
 | `/duels history <player> [page]` | Show a player's match history. | `cduels.command.duels.history` |
 | `/duels top <wins\|winrate\|damage\|elo> [page]` | Show a text leaderboard. | `cduels.command.duels` |
@@ -107,7 +117,7 @@ CDuels+ is a configurable PvP duel plugin for Spigot/Paper 1.21+ servers. Player
 | `/duels ignore <player>` | Toggle ignoring another player's duel requests. | `cduels.command.duels` |
 | `/dueladmin create <arena>` | Create an arena at your current location. | `cduels.admin.dueladmin` or `cduels.command.dueladmin` |
 | `/dueladmin list [page]` | List arenas and their readiness/status. | `cduels.admin.dueladmin` or `cduels.command.dueladmin` |
-| `/dueladmin edit <arena> playerspawn <1\|2>` | Set a player spawn to your location. | `cduels.admin.dueladmin` or `cduels.command.dueladmin` |
+| `/dueladmin edit <arena> playerspawn <number>` | Set a sequential player spawn to your location. Set lower-numbered spawns first. | `cduels.admin.dueladmin` or `cduels.command.dueladmin` |
 | `/dueladmin edit <arena> corner <1\|2>` | Set a region corner to your location. | `cduels.admin.dueladmin` or `cduels.command.dueladmin` |
 | `/dueladmin disable <arena>` | Disable an arena for maintenance. | `cduels.admin.dueladmin` or `cduels.command.dueladmin` |
 | `/dueladmin enable <arena>` | Enable an arena again. | `cduels.admin.dueladmin` or `cduels.command.dueladmin` |
@@ -124,6 +134,19 @@ CDuels+ is a configurable PvP duel plugin for Spigot/Paper 1.21+ servers. Player
 
 Leaderboard commands are available only when `duel.leaderboard-command-enabled` is `true`; this setting requires a restart.
 
+The maximum number of duel participants is configurable with `duel.max-players` in `config.yml`, defaulting to 16. Values above 16 have not been tested. Arenas require enough sequentially configured spawns for the requested duel size.
+
+### Multi-player duel setup
+
+1. Configure each arena's participant spawns in order. For example, an arena supporting up to four players must have spawns 1 through 4 set; spawn 5 cannot be set until spawn 4 exists.
+2. Run `/duel <player1> <player2> ...` to open kit selection. Names must refer to distinct online players other than yourself.
+3. Choose a kit and an arena with enough spawns. After invitations are sent, use the lobby heads to track responses.
+4. Wait for every invitee to accept, deny, or disconnect, or use **Start Now** to begin with the host and accepted invitees. At least one invited player must accept.
+
+Set spawns at your current location with `/dueladmin edit <arena> playerspawn <number>`. Existing `spawn1` and `spawn2` arena entries remain supported; saves also write numbered `spawns` entries.
+
+`/dueladmin testduel` opens the normal kit and arena selection menus, then starts a solo test match using `TESTING` as the opponent name in supported command hooks and `%cd_opponent%`. Test duels do not save statistics for `TESTING`.
+
 ## Placeholders
 
 Install PlaceholderAPI to use the `%cd_...%` placeholders. The canonical player placeholders are:
@@ -138,10 +161,10 @@ Install PlaceholderAPI to use the `%cd_...%` placeholders. The canonical player 
 | `%cd_winrate%` | Win percentage text |
 | `%cd_elo%` | Player ELO rating |
 | `%cd_in_duel%` | `true` or `false` |
-| `%cd_current_kit%` | Current duel kit, or pending request kit |
-| `%cd_pending_kit%` | Kit in the player's pending request |
-| `%cd_opponent%` | Opponent name while in a duel |
-| `%cd_opponent_health%` | Opponent health |
+| `%cd_current_kit%` | Current duel kit, or kit from a pending 1v1/group invitation |
+| `%cd_pending_kit%` | Kit from the player's pending 1v1/group invitation |
+| `%cd_opponent%` | Opponent name; one other active participant in a group duel, or `TESTING` in a test duel |
+| `%cd_opponent_health%` | Opponent health; `0` when no online opponent is available |
 | `%cd_health%` | Player health |
 | `%cd_queue_size%` | Players in the matchmaking queue |
 
@@ -184,8 +207,8 @@ Console commands in `duel-start-command` and `duel-end-command` support these pl
 | --- | --- |
 | `%winner%` | Winner name on duel end |
 | `%loser%` | Loser name on duel end |
-| `%player%` | Fighter name; on start both fighters are substituted in separate resolved commands |
-| `%opponent%` | Opponent name |
+| `%player%` | Fighter name; on start each fighter is substituted in a separate resolved command |
+| `%opponent%` | Opponent name; `TESTING` in `/dueladmin testduel` |
 | `%kit%` | Kit name |
 | `%arena%` | Arena name |
 | `%reason%` | Match end reason |
@@ -204,7 +227,7 @@ Requires Java 17 or newer. Build with the included Gradle wrapper:
 ./gradlew build
 ```
 
-The plugin JAR is written to `build/libs/cduels-1.2.0-beta.jar`.
+The plugin JAR is written to `build/libs/cduels-1.4.0.jar`.
 
 Spigot API and PlaceholderAPI are compile-only dependencies; the server must
 provide them at runtime where required.

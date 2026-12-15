@@ -77,6 +77,33 @@ menus:
         - '&7Only duel admins can select it.'
         - '&eSelect only if maintenance is complete.'
 
+  duel-lobby:
+    size: 54
+    title: '&8Duel Lobby'
+    filler:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+    buttons:
+      previous-page:
+        slot: 45
+        material: ARROW
+        name: '&ePrevious Page'
+        lore:
+          - '&7Go to the previous page.'
+      next-page:
+        slot: 53
+        material: ARROW
+        name: '&eNext Page'
+        lore:
+          - '&7Go to the next page.'
+      start-now:
+        slot: 49
+        material: LIME_CONCRETE
+        name: '&aStart Now'
+        lore:
+          - '&7Start with accepted players only.'
+
   kit-view:
     size: 54
     title: '&8Kit Preview: %kit%'

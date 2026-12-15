@@ -27,6 +27,7 @@ import capy.cduels.gui.KitSelectionHolder;
 import capy.cduels.gui.KitViewerHolder;
 import capy.cduels.gui.OverviewMenuHolder;
 import capy.cduels.gui.SettingsMenuHolder;
+import capy.cduels.gui.DuelLobbyHolder;
 import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
@@ -73,6 +74,8 @@ implements Listener {
             if (event.getRawSlot() == previousSlot && holder.getPage() > 0) {
                 if (holder.isTestDuel()) {
                     this.duelManager.openTestDuelSelection(player, holder.getPage() - 1);
+                } else if (holder.isGroupChallenge()) {
+                    this.openGroupKitSelection(player, holder, holder.getPage() - 1);
                 } else if (Bukkit.getPlayer((UUID)holder.getTargetId()) != null) {
                     Player target = Bukkit.getPlayer((UUID)holder.getTargetId());
                     this.duelManager.openKitSelection(player, target, holder.getPage() - 1);
@@ -82,6 +85,8 @@ implements Listener {
             if (event.getRawSlot() == nextSlot) {
                 if (holder.isTestDuel()) {
                     this.duelManager.openTestDuelSelection(player, holder.getPage() + 1);
+                } else if (holder.isGroupChallenge()) {
+                    this.openGroupKitSelection(player, holder, holder.getPage() + 1);
                 } else if (Bukkit.getPlayer((UUID)holder.getTargetId()) != null) {
                     Player target = Bukkit.getPlayer((UUID)holder.getTargetId());
                     this.duelManager.openKitSelection(player, target, holder.getPage() + 1);
@@ -103,6 +108,8 @@ implements Listener {
             player.closeInventory();
             if (holder.isTestDuel()) {
                 this.duelManager.chooseTestDuelKit(player, kitName);
+            } else if (holder.isGroupChallenge()) {
+                this.duelManager.chooseGroupKit(player, holder.getTargetIds(), kitName);
             } else {
                 this.duelManager.chooseKit(player, holder.getTargetId(), kitName);
             }
@@ -121,6 +128,8 @@ implements Listener {
             if (event.getRawSlot() == previousSlot && holder.getPage() > 0) {
                 if (holder.isTestDuel()) {
                     this.duelManager.openArenaSelectionForTestDuel(player, holder.getKitName(), holder.getPage() - 1);
+                } else if (holder.isGroupChallenge()) {
+                    this.duelManager.openArenaSelectionForGroup(player, holder.getTargetIds(), holder.getKitName(), holder.getPage() - 1);
                 } else {
                     this.duelManager.openArenaSelection(player, holder.getTargetId(), holder.getKitName(), holder.getPage() - 1);
                 }
@@ -129,6 +138,8 @@ implements Listener {
             if (event.getRawSlot() == nextSlot) {
                 if (holder.isTestDuel()) {
                     this.duelManager.openArenaSelectionForTestDuel(player, holder.getKitName(), holder.getPage() + 1);
+                } else if (holder.isGroupChallenge()) {
+                    this.duelManager.openArenaSelectionForGroup(player, holder.getTargetIds(), holder.getKitName(), holder.getPage() + 1);
                 } else {
                     this.duelManager.openArenaSelection(player, holder.getTargetId(), holder.getKitName(), holder.getPage() + 1);
                 }
@@ -146,6 +157,8 @@ implements Listener {
                 && clicked.getItemMeta().getPersistentDataContainer().has(this.duelManager.getRandomArenaKey(), PersistentDataType.BYTE)) {
                 if (holder.isTestDuel()) {
                     this.duelManager.chooseArenaForTestDuel(player, holder.getKitName(), null);
+                } else if (holder.isGroupChallenge()) {
+                    this.duelManager.chooseArenaForGroupChallenge(player, holder.getTargetIds(), holder.getKitName(), null);
                 } else {
                     this.duelManager.chooseArenaForChallenge(player, holder.getTargetId(), holder.getKitName(), null);
                 }
@@ -156,10 +169,19 @@ implements Listener {
             if (arenaName != null) {
                 if (holder.isTestDuel()) {
                     this.duelManager.chooseArenaForTestDuel(player, holder.getKitName(), arenaName);
+                } else if (holder.isGroupChallenge()) {
+                    this.duelManager.chooseArenaForGroupChallenge(player, holder.getTargetIds(), holder.getKitName(), arenaName);
                 } else {
                     this.duelManager.chooseArenaForChallenge(player, holder.getTargetId(), holder.getKitName(), arenaName);
                 }
                 player.closeInventory();
+            }
+            return;
+        }
+        if (inventoryHolder instanceof DuelLobbyHolder holder) {
+            event.setCancelled(true);
+            if (event.getRawSlot() < inventory.getSize()) {
+                this.duelManager.handleDuelLobbyClick(player, holder, event.getRawSlot());
             }
             return;
         }
@@ -192,9 +214,25 @@ implements Listener {
 
     @EventHandler
     public void onDrag(InventoryDragEvent event) {
-        if (event.getInventory().getHolder() instanceof KitSelectionHolder || event.getInventory().getHolder() instanceof ArenaSelectionHolder || event.getInventory().getHolder() instanceof SettingsMenuHolder || event.getInventory().getHolder() instanceof KitViewerHolder || event.getInventory().getHolder() instanceof OverviewMenuHolder) {
+        if (event.getInventory().getHolder() instanceof KitSelectionHolder || event.getInventory().getHolder() instanceof ArenaSelectionHolder || event.getInventory().getHolder() instanceof DuelLobbyHolder || event.getInventory().getHolder() instanceof SettingsMenuHolder || event.getInventory().getHolder() instanceof KitViewerHolder || event.getInventory().getHolder() instanceof OverviewMenuHolder) {
             event.setCancelled(true);
         }
+    }
+
+    private java.util.List<Player> resolvePlayers(java.util.List<UUID> playerIds) {
+        return playerIds.stream()
+            .map(Bukkit::getPlayer)
+            .filter(player -> player != null && player.isOnline())
+            .toList();
+    }
+
+    private void openGroupKitSelection(Player player, KitSelectionHolder holder, int page) {
+        java.util.List<Player> targets = this.resolvePlayers(holder.getTargetIds());
+        if (targets.size() != holder.getTargetIds().size()) {
+            this.messages.send((CommandSender)player, "duel-target-unavailable", "%player%", "a selected player");
+            return;
+        }
+        this.duelManager.openGroupKitSelection(player, targets, page);
     }
 
     @EventHandler

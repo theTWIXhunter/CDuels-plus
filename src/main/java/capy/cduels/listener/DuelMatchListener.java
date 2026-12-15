@@ -170,9 +170,7 @@ implements Listener {
         switch (this.walkOutAction()) {
             case TP_TO_SPAWN:
                 Arena arena = session.getArena();
-                Location spawn = session.getFirstPlayer().equals(player.getUniqueId())
-                    ? arena.getSpawnOne()
-                    : arena.getSpawnTwo();
+                Location spawn = arena.getPlayerSpawn(session.getSpawnNumber(player.getUniqueId()));
                 if (spawn == null || spawn.getWorld() == null) {
                     if (!arena.getName().equals(this.warnedMissingSpawnArena)) {
                         this.plugin.getLogger().warning("Cannot return player '" + player.getName()
@@ -197,7 +195,7 @@ implements Listener {
                 if (event != null) {
                     event.setCancelled(true);
                 }
-                this.duelManager.endDuel(session, session.other(player.getUniqueId()), "walked-out");
+                this.duelManager.endDuel(player.getUniqueId(), "walked-out");
                 return;
             case NOTHING:
                 return;

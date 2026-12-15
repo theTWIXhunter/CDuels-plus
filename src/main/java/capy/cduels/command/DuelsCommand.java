@@ -63,6 +63,10 @@ implements TabExecutor {
             this.sendTextHelp(player);
             return true;
         }
+        if ("lobby".equals(subCommand)) {
+            this.duelManager.openDuelLobby(player);
+            return true;
+        }
         if ("list".equals(subCommand)) {
             int page = 1;
             if (args.length >= 2) {
@@ -235,7 +239,7 @@ implements TabExecutor {
 
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            ArrayList<String> suggestions = new ArrayList<String>(List.of("help", "list", "stats", "cancel", "accept", "deny", "spectate", "stopspectate", "leave", "viewkit", "queue", "rematch", "toggle", "ignore"));
+            ArrayList<String> suggestions = new ArrayList<String>(List.of("help", "list", "lobby", "stats", "cancel", "accept", "deny", "spectate", "stopspectate", "leave", "viewkit", "queue", "rematch", "toggle", "ignore"));
             if (this.plugin.isLeaderboardCommandEnabled()) {
                 suggestions.add("top");
                 suggestions.add("leaderboard");
@@ -326,7 +330,10 @@ implements TabExecutor {
         this.messages.send((CommandSender)player, "duels-list-header", "%page%", String.valueOf(page), "%pages%", String.valueOf(totalPages), "%count%", String.valueOf(sessions.size()));
         for (int index = start; index < end; ++index) {
             DuelSession session = sessions.get(index);
-            this.messages.send((CommandSender)player, "duels-list-entry", "%index%", String.valueOf(index + 1), "%player1%", this.resolveName(session.getFirstPlayer()), "%player2%", this.resolveName(session.getSecondPlayer()), "%arena%", session.getArena() == null ? "unknown" : session.getArena().getName(), "%kit%", session.getKitName() == null ? "unknown" : session.getKitName());
+            String players = session.getPlayers().stream()
+                .map(this::resolveName)
+                .collect(Collectors.joining(", "));
+            this.messages.send((CommandSender)player, "duels-list-entry", "%index%", String.valueOf(index + 1), "%players%", players, "%arena%", session.getArena() == null ? "unknown" : session.getArena().getName(), "%kit%", session.getKitName() == null ? "unknown" : session.getKitName());
         }
         this.messages.send((CommandSender)player, "duels-list-footer", "%page%", String.valueOf(page), "%pages%", String.valueOf(totalPages));
     }
@@ -396,6 +403,7 @@ implements TabExecutor {
         this.messages.send((CommandSender)player, "duels-help-command-duels", new String[0]);
         this.messages.send((CommandSender)player, "duels-help-command-duels-help", new String[0]);
         this.messages.send((CommandSender)player, "duels-help-command-duels-list", new String[0]);
+        this.messages.send((CommandSender)player, "duels-help-command-duels-lobby", new String[0]);
         if (this.plugin.isLeaderboardCommandEnabled()) {
             this.messages.send((CommandSender)player, "duels-help-command-duels-top", new String[0]);
             this.messages.send((CommandSender)player, "duels-help-command-duels-leaderboard", new String[0]);

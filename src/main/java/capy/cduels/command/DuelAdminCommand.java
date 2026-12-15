@@ -113,11 +113,14 @@ implements TabExecutor {
                         this.messages.send((CommandSender)player, "usage-dueladmin", new String[0]);
                         return true;
                     }
-                    if (spawnNumber != 1 && spawnNumber != 2) {
+                    if (spawnNumber < 1 || spawnNumber > this.plugin.getConfig().getInt("duel.max-players", 16)) {
                         this.messages.send((CommandSender)player, "usage-dueladmin", new String[0]);
                         return true;
                     }
-                    this.arenaManager.updateSpawn(arena.getName(), spawnNumber, player.getLocation());
+                    if (!this.arenaManager.updateSpawn(arena.getName(), spawnNumber, player.getLocation())) {
+                        this.messages.send((CommandSender)player, "arena-spawn-order", "%spawn%", String.valueOf(spawnNumber - 1));
+                        return true;
+                    }
                     this.messages.send((CommandSender)player, "arena-updated", "%arena%", arena.getName(), "%spawn%", String.valueOf(spawnNumber));
                 } else if ("corner".equalsIgnoreCase(args[2])) {
                     if (args.length < 4 || (!"1".equals(args[3]) && !"2".equals(args[3]))) {
@@ -243,6 +246,10 @@ implements TabExecutor {
             return List.of("playerspawn", "corner");
         }
         if (args.length == 4 && "edit".equalsIgnoreCase(args[0]) && ("playerspawn".equalsIgnoreCase(args[2]) || "corner".equalsIgnoreCase(args[2]))) {
+            if ("playerspawn".equalsIgnoreCase(args[2])) {
+                int maxPlayers = Math.max(2, this.plugin.getConfig().getInt("duel.max-players", 16));
+                return java.util.stream.IntStream.rangeClosed(1, maxPlayers).mapToObj(String::valueOf).toList();
+            }
             return List.of("1", "2");
         }
         return Collections.emptyList();

@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'theTWIXhunter'
-version = '1.2.0-beta'
+version = '1.3.0'
 
 repositories {
     maven {
@@ -40,5 +40,5 @@ tasks.test {
 }
 
 tasks.jar {
-    archiveBaseName = 'cduels'
+    archiveBaseName = 'cduels-plus'
 }

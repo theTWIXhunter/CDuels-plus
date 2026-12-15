@@ -44,36 +44,40 @@ implements TabExecutor {
             this.messages.send((CommandSender)player, "no-permission", new String[0]);
             return true;
         }
-        if (args.length != 1) {
+        if (args.length < 1) {
             this.messages.send((CommandSender)player, "usage-duel", new String[0]);
             return true;
         }
-        Player target = Bukkit.getPlayerExact((String)args[0]);
-        if (target == null || !target.isOnline()) {
-            this.messages.send((CommandSender)player, "player-not-found", new String[0]);
-            return true;
-        }
-        if (target.getUniqueId().equals(player.getUniqueId())) {
-            this.messages.send((CommandSender)player, "self-duel", new String[0]);
-            return true;
+        ArrayList<Player> targets = new ArrayList<>();
+        for (String targetName : args) {
+            Player target = Bukkit.getPlayerExact(targetName);
+            if (target == null || !target.isOnline()) {
+                this.messages.send((CommandSender)player, "player-not-found", new String[0]);
+                return true;
+            }
+            targets.add(target);
         }
         DuelRequest activeRequest = this.duelManager.getOutgoingRequest(player.getUniqueId());
         if (activeRequest != null) {
             this.messages.send((CommandSender)player, "request-already-active", "%player%", activeRequest.getTargetName());
             return true;
         }
-        this.duelManager.openKitSelection(player, target);
+        this.duelManager.openGroupKitSelection(player, targets);
         return true;
     }
 
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) {
-            ArrayList<String> names = new ArrayList<String>();
-            for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
-                names.add(onlinePlayer.getName());
-            }
-            String input = args[0].toLowerCase();
-            return names.stream().filter(value -> value.toLowerCase().startsWith(input)).toList();
+        if (args.length >= 1 && sender instanceof Player player) {
+            List<String> alreadySelected = java.util.Arrays.stream(args, 0, args.length - 1)
+                .map(String::toLowerCase)
+                .toList();
+            String input = args[args.length - 1].toLowerCase();
+            return Bukkit.getOnlinePlayers().stream()
+                .filter(onlinePlayer -> !onlinePlayer.getUniqueId().equals(player.getUniqueId()))
+                .map(Player::getName)
+                .filter(value -> value.toLowerCase().startsWith(input))
+                .filter(value -> !alreadySelected.contains(value.toLowerCase()))
+                .toList();
         }
         return Collections.emptyList();
     }
